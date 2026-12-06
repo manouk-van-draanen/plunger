@@ -5,6 +5,7 @@ import {
   newGoal, applyOps, mirrorTasks, turnCheck, joinHint, rowsInOrder, noteTurn, isStale, summary,
   STATUSES, STALE_TURNS, STALE_MS, turnFacts, stepTasks, readyToClose, commandDone, commandLine,
   callsSinceUpdate, syncReason, changes, brief, compact,
+  compareVersions, updateNotice, needsResync, RESYNC_FROM,
 } from './tracker.mjs';
 
 test('stepTasks moves the Agent tasks track on from step updates', () => {
@@ -514,4 +515,32 @@ test('turnCheck passes for a closed goal: no update asked, no waiting row asked'
   assert.equal(turnCheck(closed, { didWork: false, touchedTracker: false, asksOwner: true }), null);
   // An open goal is still checked.
   assert.match(turnCheck(sample(), { didWork: true, touchedTracker: false, asksOwner: false }), /not updated/);
+});
+
+// ---------- updates: who runs an older version, and who must sync after one ----------
+test('compareVersions orders versions by their numbers', () => {
+  assert.equal(compareVersions('1.10.0', '1.9.0'), 1);
+  assert.equal(compareVersions('1.1.0', '1.1.0'), 0);
+  assert.equal(compareVersions('1.1.0', '1.2.0'), -1);
+  assert.equal(compareVersions('2', '1.9.9'), 1);
+});
+
+test('updateNotice: a session running older code than another session ran is told to reload', () => {
+  assert.equal(updateNotice(undefined, '1.2.0'), null);
+  assert.equal(updateNotice('1.2.0', '1.2.0'), null);
+  assert.equal(updateNotice('1.1.0', '1.2.0'), null);
+  assert.equal(updateNotice('1.3.0', '1.2.0'), 'plunger 1.3.0 is installed: run /reload-plugins');
+});
+
+test('needsResync: a session last run on a version before the marked release syncs once', () => {
+  // A session plunger has not seen before ran nothing older: no sync for that.
+  assert.equal(needsResync(undefined, '1.2.0', '1.3.0', false), false);
+  // A session from before versions were kept counts as RESYNC_UNKNOWN (1.1.0).
+  assert.equal(needsResync(undefined, '1.2.0', '1.3.0', true), true);
+  assert.equal(needsResync(undefined, '1.1.0', '1.3.0', true), false);
+  assert.equal(needsResync('1.1.0', '1.2.0', '1.3.0', true), true);
+  assert.equal(needsResync('1.2.0', '1.2.0', '1.3.0', true), false);
+  // Not before the running version reaches the mark.
+  assert.equal(needsResync('1.1.0', '1.3.0', '1.2.0', true), false);
+  assert.match(RESYNC_FROM, /^\d+\.\d+\.\d+$/);
 });

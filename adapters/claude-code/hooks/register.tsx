@@ -7,7 +7,7 @@ import type { Goal, SeenSession, View } from '../types'
 import { TOOL_DESCRIPTION, TOOL_SCHEMA, TRACKER_RULES } from './lib/rules.mjs'
 import {
   applyOps, commandDone, isStale, mirrorTasks, noteTurn, stepTasks, summary, turnCheck, joinHint, rowsInOrder, turnFacts,
-  callsSinceUpdate, syncReason, changes, brief, compact,
+  callsSinceUpdate, syncReason, changes, brief, compact, compareVersions, updateNotice, needsResync, RESYNC_FROM,
 } from './lib/tracker.mjs'
 import type { Op } from './lib/tracker.mjs'
 import { VERSION } from './lib/version.mjs'
@@ -25,6 +25,8 @@ const view = atom({ plugin: 'plunger', key: 'view' } as const, { by: '', name: '
 const isOn = atom({ plugin: 'plunger', key: 'on' } as const, false)
 // Sections the owner folded, as "<goal id>/<section key>". Everything else is expanded.
 const folded = atom({ plugin: 'plunger', key: 'folded' } as const, [] as string[])
+// The pane's note when another session already runs a newer plunger: this one should reload.
+const newer = atom({ plugin: 'plunger', key: 'newer' } as const, '')
 
 const PROMPTS_KEPT = 300
 
@@ -72,6 +74,7 @@ function askQuietly($: any, label: string, brief: string): Promise<unknown> {
 
 /** Follow the switches: when plunger turns on for this session, open it here (and sync a session with no goal once). */
 async function checkSwitch($: any): Promise<void> {
+  await noteVersion($)
   const enabled = await folderIsOn($)
   // Switched off from anywhere: the pane closes here too, as it opened. Checked on every tick
   // against the engine's own list of open panes, so it holds even when this session's
@@ -95,6 +98,7 @@ async function checkSwitch($: any): Promise<void> {
  */
 async function maybeSync($: any): Promise<boolean> {
   try {
+    if (await upgradeSync($)) return (syncNow($), true)
     const messages = (await $.session.messages()) as { role?: string; toolUses?: { tool: string; input?: unknown }[] }[]
     const reason = syncReason(await loadGoal($), callsSinceUpdate(Array.isArray(messages) ? messages : []), Date.now())
     if (!reason) return false
@@ -103,6 +107,36 @@ async function maybeSync($: any): Promise<boolean> {
   } catch {
     return false
   }
+}
+
+/**
+ * Every session records the newest plunger any session has run ('version:latest'); one running
+ * older code than that shows a note to reload, so nobody stays on an old version unawares.
+ */
+async function noteVersion($: any): Promise<void> {
+  try {
+    const latest = (await $.store.get('version:latest')) as string | undefined
+    if (!latest || compareVersions(VERSION, latest) > 0) await $.store.set('version:latest', VERSION)
+    const notice = updateNotice(latest, VERSION) ?? ''
+    if ((await read($, newer)) !== notice) await update($, newer, () => notice)
+  } catch {
+    // plunger must never disturb the session
+  }
+}
+
+/**
+ * After an update past RESYNC_FROM, a session that has a goal and last ran an older version syncs
+ * once, even with no new work, so its tracker follows the new rules. Records the version it runs.
+ * Only while plunger is on here, so a session switched off syncs when it is switched on again.
+ */
+async function upgradeSync($: any): Promise<boolean> {
+  if (!(await read($, isOn))) return false
+  const key = 'ran:' + (await $.session.id())
+  const ran = (await $.store.get(key)) as string | undefined
+  if (ran === VERSION) return false
+  const goal = await loadGoal($)
+  await $.store.set(key, VERSION)
+  return !!goal && !goal.closedAt && needsResync(ran, RESYNC_FROM, VERSION, true)
 }
 
 async function closePane($: any): Promise<void> {
@@ -491,6 +525,8 @@ export const register: Register = (on) => {
           .catch(() => {}),
       )
       await checkSwitch($)
+      // A reload after an update keeps plunger on, so the open above asked nothing: check here.
+      if (await upgradeSync($)) syncNow($)
       await refresh($)
     } catch {
       // plunger must never disturb the session
@@ -701,6 +737,16 @@ export const register: Register = (on) => {
     const goal = await read($, current)
     const v = await read($, view)
     const acts = (g: Goal): Acts => ({ change: (ops: Op[]) => ownerChange($, g.id, ops), work: (rowId: string) => workOn($, g, rowId) })
+    const notice = await read($, newer)
+    const body = await paneBody()
+    if (!notice) return body
+    return (
+      <ui.Box flexDirection="column" gap="xs">
+        <ui.Text size="footnote" color={CHIP.doing}>{notice}</ui.Text>
+        {body}
+      </ui.Box>
+    )
+    async function paneBody() {
     if (v.by && v.by !== 'session') return scopeView(ui, v, goal?.id ?? '', await foldsOf($), acts)
     if (!goal) {
       return (
@@ -716,6 +762,7 @@ export const register: Register = (on) => {
       { change: (ops: Op[]) => ownerChange($, goal.id, ops), work: (rowId: string) => workOn($, goal, rowId) },
       v.name || titleOf(goal),
     )
+    }
   })
 }
 

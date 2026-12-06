@@ -1,7 +1,18 @@
 # Changelog
 
-What changed in each version of plunger. To update, run `/plugin marketplace update plunger`,
-then `/reload-plugins`. The pane's tab shows the version you have, for example "Plunger (v1.1.0)".
+What changed in each version of plunger. With auto-update on (see the README), new versions
+arrive by themselves; otherwise run `/plugin marketplace update plunger`, then `/reload-plugins`.
+The pane's tab shows the version you have, for example "Plunger (v1.2.0)".
+
+## 1.2.0 (2026-12-06)
+
+### Added
+
+- A session still running an older plunger than another session shows a note at the top of its
+  pane: "plunger <version> is installed: run /reload-plugins".
+- When a release changes how trackers are kept, each session with a goal brings its tracker up to
+  date once after updating, by itself.
+- The README says how to turn on auto-update, so new versions arrive by themselves.
 
 ## 1.1.0 (2026-12-06)
 

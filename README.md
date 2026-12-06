@@ -22,7 +22,7 @@ Supports **Claude Code** in the Claude desktop app (the panes are a desktop feat
 ## The pane
 
 - **Title**: the name of what the pane shows: the session's title, the folder, the sidebar
-  section, or Everywhere. The tab shows the version, for example "Plunger (v1.1.0)".
+  section, or Everywhere. The tab shows the version, for example "Plunger (v1.2.0)".
 - **Marks**: each row carries the same marks the app's own task list uses: a dotted ring (to do or
   waiting on you), a turning arc (doing), a filled disc with a tick (done).
 - **Tracks** read in the order the work happens, close-out last. When the work follows a plan (a
@@ -86,7 +86,24 @@ install plunger from it:
 ```
 
 Then switch it on with `/plunger on`. To install from a local copy instead, give the folder's
-path to `/plugin marketplace add`. To update later, run `/plugin marketplace update plunger`, then `/reload-plugins`.
+path to `/plugin marketplace add` (a local copy loads as it stands at every session start).
+
+### Updates
+
+Turn on auto-update once, so new versions arrive by themselves (Claude Code leaves it off for
+marketplaces other than its own, and a marketplace cannot turn it on for you):
+
+1. Run `/plugin`.
+2. Open the **Marketplaces** tab and select **plunger**.
+3. Turn **auto-update** on.
+
+Claude Code then checks within ten minutes of your first message in a session. New sessions run
+the new version; an open one shows "Plugin updated: plunger · Run /reload-plugins to apply", and
+plunger's pane says so too ("plunger 1.3.0 is installed: run /reload-plugins") in any session still
+running older code. Without auto-update, run `/plugin marketplace update plunger`, then
+`/reload-plugins`. When a release changes how trackers are kept, each session with a goal brings
+its tracker up to date once after the update, by itself.
+
 The [releases](https://github.com/manouk-van-draanen/plunger/releases) and
 [CHANGELOG.md](CHANGELOG.md) list what changed in each version.
 
@@ -125,8 +142,15 @@ claude plugin test adapters/claude-code
 
 All logic is in `core/` (plain, dependency-free JavaScript with Node tests). `node core/build.mjs`
 copies it into the plugin, together with the version from `adapters/claude-code/.claude-plugin/plugin.json`
-that the pane's tab shows; a test fails when a copy is out of date. To release a new version, change
-it in `plugin.json`, add its entry at the top of `CHANGELOG.md`, and run `node core/build.mjs`. The plugin itself is
+that the pane's tab shows; a test fails when a copy is out of date. To release a new version:
+
+1. Raise the version in `plugin.json` (users get nothing new while it stays the same).
+2. Add its entry at the top of `CHANGELOG.md` (a test fails without one).
+3. If the release changes the tracker rules or layout enough that existing trackers should follow,
+   set `RESYNC_FROM` in `core/tracker.mjs` to the new version: every session with a goal then
+   syncs once after updating.
+4. Run `node core/build.mjs`, the checks above, commit, tag `v<version>` and push, then publish
+   a GitHub release with the changelog entry as its notes. The plugin itself is
 `adapters/claude-code/hooks/register.tsx`, a Claude Code hooks module ("mod").
 
 See `docs/design.md` for the design and the decisions behind it.

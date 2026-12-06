@@ -109,6 +109,14 @@ owner's word (2026-12-06).
   and how many rows wait on the owner, plus the close and stale hints. `create_goal`, `join_goal`
   and `show` answer with the whole tracker. The whole tracker already rides along with each prompt,
   so echoing it on every call only cost tokens (2026-12-06).
+- Updates (2026-12-06): every session records the newest plunger any session ran
+  (`version:latest` in the store); a session running older code shows a note at the top of its
+  pane, "plunger <version> is installed: run /reload-plugins". Each session also records the
+  version it last ran (`ran:<session>`); after an update past `RESYNC_FROM` (core/tracker.mjs,
+  raised in a release whose rules or layout change enough), a session with an open goal syncs
+  once, even with no new work. Sessions from before versions were kept count as 1.1.0. Claude Code
+  itself updates a marketplace's plugins only where its user turned auto-update on; the README
+  says how.
 - The tracker rules are injected by the mod, not through an output style, so no settings file has
   to change and reply style is left alone.
 

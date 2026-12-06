@@ -959,3 +959,50 @@ test('the folder view of a session in a worktree shows the goals of the reposito
   expect(texts).not.toContain('Far goal')
   await ui.unmount()
 })
+
+test('a pane running older code than another session ran says to reload; the newest version run is kept', async ($, on) => {
+  const store = engine(on)
+  switchOn(store, 'all')
+  await start($)
+  // This session is the newest so far: it records its version, and shows no note.
+  expect(store.get('version:latest')?.value).toBe(VERSION)
+  await $.tool.call({ tool: 'mcp__plunger__tracker', ops: [CREATE] } as any)
+  const texts = async () => {
+    const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    const all = (await ui.findAll({ type: 'Text' })).map((t: any) => String(t.props?.children ?? t.text ?? ''))
+    await ui.unmount()
+    return all
+  }
+  expect((await texts()).some((t) => t.includes('/reload-plugins'))).toBe(false)
+  // Another session ran a newer plunger: this one says so, and does not lower the record.
+  store.set('version:latest', { value: '99.0.0', version: 9 })
+  await start($)
+  expect(store.get('version:latest')?.value).toBe('99.0.0')
+  expect(await texts()).toContain('plunger 99.0.0 is installed: run /reload-plugins')
+})
+
+test('after an update past the marked release, a session with a goal syncs once, even with no new work', async ($, on) => {
+  const store = engine(on)
+  switchOn(store, 'all')
+  const sent: string[] = []
+  on('prompt.submit', async (_: unknown, e: any) => {
+    sent.push(e.text)
+    return { text: e.text }
+  })
+  await start($)
+  await $.tool.call({ tool: 'mcp__plunger__tracker', ops: [CREATE] } as any)
+  expect(store.get('ran:sess-1')?.value).toBe(VERSION)
+  // Up to date: a reload asks nothing.
+  await start($)
+  await new Promise((done) => setTimeout(done, 20))
+  expect(sent).toEqual([])
+  // Last run on a version before the mark: the next start syncs once, and records the version.
+  store.set('ran:sess-1', { value: '0.9.0', version: 9 })
+  await start($)
+  await new Promise((done) => setTimeout(done, 20))
+  expect(sent).toEqual(['plunger: sync the tracker'])
+  expect(store.get('ran:sess-1')?.value).toBe(VERSION)
+  await start($)
+  await new Promise((done) => setTimeout(done, 20))
+  expect(sent.length).toBe(1)
+})

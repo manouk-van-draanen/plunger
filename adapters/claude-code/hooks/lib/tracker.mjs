@@ -572,3 +572,41 @@ export function turnFacts(calls, answer) {
   const replyAsk = /\?\s*$/.test(last.trim());
   return { didWork, touchedTracker, asksOwner: boxAsk || askTool || replyAsk };
 }
+
+// ---------- updates ----------
+
+/**
+ * The release from which a session must sync its tracker once more: raise it to the new version
+ * in a release whose rules or tracker layout changed enough that existing trackers should be
+ * brought in line. A session that last ran an older version syncs once when it runs this one.
+ */
+export const RESYNC_FROM = '1.1.0';
+/** What a session plunger knew before it kept versions (before 1.2.0) counts as having run. */
+export const RESYNC_UNKNOWN = '1.1.0';
+
+/** -1, 0 or 1 as version a is older than, the same as, or newer than version b. */
+export function compareVersions(a, b) {
+  const pa = String(a).split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = String(b).split('.').map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (d) return d > 0 ? 1 : -1;
+  }
+  return 0;
+}
+
+/** The pane's note when another session already ran a newer plunger than this one runs. */
+export function updateNotice(latest, running) {
+  if (!latest || compareVersions(latest, running) <= 0) return null;
+  return `plunger ${latest} is installed: run /reload-plugins`;
+}
+
+/**
+ * Whether a session syncs once after an update: it last ran a version before RESYNC_FROM (or
+ * plunger knew it before versions were kept), and the running version has reached the mark.
+ */
+export function needsResync(lastRan, resyncFrom, running, seenBefore) {
+  if (compareVersions(running, resyncFrom) < 0) return false;
+  const ran = lastRan || (seenBefore ? RESYNC_UNKNOWN : '');
+  return !!ran && compareVersions(ran, resyncFrom) < 0;
+}

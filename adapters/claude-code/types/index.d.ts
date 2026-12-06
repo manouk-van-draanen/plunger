@@ -30,6 +30,7 @@ declare module 'claude-code' {
       view: Shaped<View>
       on: boolean
       folded: string[]
+      newer: string
     }
   }
 }

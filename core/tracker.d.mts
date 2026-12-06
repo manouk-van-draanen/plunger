@@ -44,3 +44,8 @@ export declare function changes(before: Goal | null, after: Goal | null): string
 export declare function brief(goal: Goal | null): string
 export declare function compact(goal: Goal | null): string
 export declare function turnFacts(calls: { tool: string; input?: unknown }[], answer: string): TurnFacts
+export declare const RESYNC_FROM: string
+export declare const RESYNC_UNKNOWN: string
+export declare function compareVersions(a: string, b: string): -1 | 0 | 1
+export declare function updateNotice(latest: string | undefined, running: string): string | null
+export declare function needsResync(lastRan: string | undefined, resyncFrom: string, running: string, seenBefore: boolean): boolean
