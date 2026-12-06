@@ -1,0 +1,3 @@
+node_modules/
+adapters/claude-code/.claude-plugin/types/
+.claude/

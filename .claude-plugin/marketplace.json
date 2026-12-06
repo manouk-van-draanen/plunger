@@ -1,0 +1,12 @@
+{
+  "name": "plunger",
+  "description": "Marketplace for plunger, a goal tracker beside the chat.",
+  "owner": { "name": "plunger" },
+  "plugins": [
+    {
+      "name": "plunger",
+      "source": "./adapters/claude-code",
+      "description": "A goal tracker beside the chat, kept current by the agent."
+    }
+  ]
+}
