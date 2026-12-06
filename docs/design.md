@@ -1,6 +1,7 @@
 # plunger: design
 
-Status: agreed with the owner on 2026-12-05. Built test-first.
+Status: agreed with the owner on 2026-12-05, brought up to date for v1.2.0 on 2026-12-06. Built
+test-first.
 
 ## Problem
 
@@ -17,24 +18,34 @@ are written (decided 2026-12-05).
 
 One tracker per **goal**, shared by every session that works on it.
 
-The pane shows the goals under the switch that turned plunger on in the session (decided
-2026-12-06): a session switch shows that session's goal alone, under its section or folder name;
-a folder, section or all switch shows every open goal of that folder (and folders under it), that
-section, or everywhere (the folder and section views also list that place's closed goals last,
-folded and titled "(closed)", kept out of the shared lists and the count, so every session there,
-child sessions included, sees the same goals whatever its own goal is; a session or goal in
-`<repo>/.claude/worktrees/<name>` counts as `<repo>`'s; 2026-12-06), titled with the place's name, laid out top to bottom: Your steps of every
-goal in one list; then Done when of every goal in one list, each goal's rows under its title; then each goal with its tracks (this
-session's goal first and open, the others folded to their title alone, with no count or label
-beside a title). A thin wavy line in the app's orange sits above the first goal and between goals. The top's progress counts the steps of
-all of them. Rows do not name the session that set them (tried and removed on the owner's word,
-2026-12-06). The agent keeps goal titles short, like a milestone name (two to four words). With a single goal in view there is no goal title or grouping: it is drawn as a session's own goal, under the place's name, with one wave between Done when and the tracks, as in a session's own view (2026-12-06). A goal belongs to a section through the section its session was
-in when the goal was made.
+The pane shows the goals of the view chosen with `/plunger on` (decided 2026-12-06):
+
+- **session**: that session's goal alone, titled with the session's name.
+- **folder**: every open goal of the session's folder and the folders under it, titled with the
+  folder's name. A session or goal in `<repo>/.claude/worktrees/<name>` counts as `<repo>`'s.
+- **section**: every open goal of the session's sidebar section, titled with the section's name; a
+  session in no section shows its folder's. A goal belongs to the section its session was in when
+  the goal was made.
+- **everywhere** (no word): every open goal, titled Everywhere.
+
+The folder and section views also list that place's closed goals last, folded and titled
+"(closed)", kept out of the shared lists and the count. So every session there, child sessions
+included, sees the same goals whatever its own goal is (2026-12-06).
+
+With several goals in view the pane reads top to bottom: Your steps of every goal in one list; then
+Done when of every goal in one list, each goal's rows under its title; then each goal with its
+tracks (this session's goal first and open, the others folded to their title alone, with no count or
+label beside a title). A thin wavy line in the app's orange sits above the first goal and between
+goals. The top's progress counts the steps of every open goal in view. With a single goal in view
+there is no goal title or grouping: it is drawn as a session's own goal, under the view's name, with
+one wave between Done when and the tracks. Rows do not name the session that set them (tried and
+removed on the owner's word, 2026-12-06). The agent keeps goal titles short, like a milestone name
+(two to four words).
 
 | Part | Content |
 | --- | --- |
 | Tab | The pane's tab reads "Plunger (v<version>)", the version in the plugin's `plugin.json` (copied in by `node core/build.mjs`; a test fails while the two differ); the app draws the tab, so it holds text only |
-| Top | The name of what the pane shows: the session's title (`/plunger on session`), the folder (`on folder`), the sidebar section (`on section`) or Everywhere (`on`); otherwise the goal's sidebar section, or its folder when it is in none; with a count over a thin progress bar that fills in the app's orange, and a little space under it; beside it two small icons, each with a tooltip card drawn by plunger: an eye that shows or hides completed rows (hidden at first; "Show / hide completed") and one that expands or collapses every list ("Collapse / expand all"); and a note when the tracker has not been updated for a day |
+| Top | The name of what the pane shows: the session's title (`/plunger on session`), the folder (`on folder`), the sidebar section (`on section`) or Everywhere (`on`); otherwise the goal's sidebar section, or its folder when it is in none; with a count over a thin progress bar that fills in the app's orange, and a little space under it; beside it two small icons, each with a tooltip card drawn by plunger: an eye that shows or hides completed rows (hidden at first; "Show / hide completed") and one that expands or collapses every list ("Collapse / expand all"); a note "No tracker update for a day" when the goal is stale (open rows and no update for a day, or 3 turns of work without one); and, above everything, "plunger <version> is installed: run /reload-plugins" while another session runs a newer plunger |
 | Your steps | Actions only the owner can take; the owner marks one done with the ✓ that shows under the pointer, or a step naming a slash command ticks itself when the owner runs exactly that command |
 | Done when | End criteria. Each carries the owner's words it came from (checked against their messages in the session's whole transcript, reminders and tool output left out; a quote not found keeps its row as a proposal, and never stops the goal being made), or is kept as the agent's proposal (recorded for the agent, not drawn). Done needs evidence |
 | Tracks | Groups of the agent's steps; each title carries the mark its rows add up to (filled with a tick once all are done, turning once the track has started, that is while any row is doing or some are done, dotted while none is). When the work follows an existing plan (a milestone, epic, issue list, task list or numbered steps), its levels as the plan names them: its groups (phases, epics, sections) as tracks and its items (tasks, issues, stories) as rows, an item getting a track of its own only when the plan lists steps inside it; the plan's goals become Done when; otherwise the agent groups them (for example Plan, Build, Close-out). Tracks read in the order the work happens, close-out last: the agent places a new track (`add_track` with `before`), moves one (`move_track`) or removes one (`remove_track`), and a sync fixes the order (2026-12-06). Inside a track, rows list done first, then doing, then to do (waiting on you with it), until the agent places a row (`move_row`); from then on that track keeps the agent's order |
@@ -68,15 +79,18 @@ owner's word (2026-12-06).
    session with no goal is told the open goals of its sidebar section (or, outside any section, its
    folder) by ID, and asked to join the one its work is part of before making a new one, so a
    session started without the goal ID in its brief does not split the goal in two (2026-12-06).
-4. **Visible when stale.** The footer shows "updated N turns ago"; amber after 3 turns with work
-   and no update.
+4. **Visible when stale.** The pane's top shows "No tracker update for a day" in the app's orange
+   when a goal with open rows went a day without an update, or after 3 turns of work without one;
+   a sync is then asked on the next open or `/plunger`.
 5. **Tested.** The logic is plain functions with Node tests on sample turns; the mod has engine
    tests (`claude plugin test`).
 
 ## Technical shape
 
-- One Claude Code plugin with a hooks module (a "mod"), in `adapters/claude-code/`, installed
-  from a local marketplace at the repository root.
+- One Claude Code plugin with a hooks module (a "mod"), in `adapters/claude-code/`. The repository
+  root is its marketplace (`.claude-plugin/marketplace.json`): users add it with
+  `/plugin marketplace add manouk-van-draanen/plunger` and install `plunger@plunger`. A marketplace
+  added from a local folder loads the plugin as it stands at every session start, for development.
 - Shared, dependency-free logic in `core/` (tracker operations, the turn-end check, the prompt
   summary), copied into the plugin by `core/build.mjs`, tested with `node --test`.
 - Data in the plugin's store, which all sessions share; panes refresh on a timer.
@@ -117,6 +131,10 @@ owner's word (2026-12-06).
   once, even with no new work. Sessions from before versions were kept count as 1.1.0. Claude Code
   itself updates a marketplace's plugins only where its user turned auto-update on; the README
   says how.
+- Releases: Claude Code sees a new version only when `version` in `plugin.json` changes, so every
+  release raises it. Each version has an entry at the top of `CHANGELOG.md` (a core test fails
+  without one) and a GitHub release with that entry as its notes (decided 2026-12-06). The README
+  is written for people deciding whether to install plunger, the design for people changing it.
 - The tracker rules are injected by the mod, not through an output style, so no settings file has
   to change and reply style is left alone.
 
