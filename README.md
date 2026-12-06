@@ -2,6 +2,9 @@
 
 A goal tracker beside the chat, kept current by the agent.
 
+**What's new:** see the [releases](https://github.com/manouk-van-draanen/plunger/releases) for each
+version's notes, or [CHANGELOG.md](CHANGELOG.md) for the whole history.
+
 When you run many coding-agent sessions, it is hard to see where each goal stands. plunger gives
 every goal a tracker in a pane next to the chat:
 
@@ -84,7 +87,8 @@ install plunger from it:
 
 Then switch it on with `/plunger on`. To install from a local copy instead, give the folder's
 path to `/plugin marketplace add`. To update later, run `/plugin marketplace update plunger`, then `/reload-plugins`.
-[CHANGELOG.md](CHANGELOG.md) lists what changed in each version.
+The [releases](https://github.com/manouk-van-draanen/plunger/releases) and
+[CHANGELOG.md](CHANGELOG.md) list what changed in each version.
 
 ## Use
 
