@@ -8,6 +8,10 @@ You run five sessions at once. One waits on your review, one finished an hour ag
 in a direction you never asked for. Plunger puts a goal tracker in a pane beside each chat, and
 the agent keeps it current while it works. You glance at the pane and know what to do next.
 
+<p align="center">
+  <img src="docs/pane.gif" alt="The Plunger pane: a goal with your steps, done-when criteria and tracks, rows ticking over as the agent works" width="380">
+</p>
+
 **What's new:** each [release](https://github.com/manouk-van-draanen/plunger/releases) has its
 notes, and [CHANGELOG.md](CHANGELOG.md) has the whole history.
 
@@ -107,31 +111,6 @@ Tell the agent to close the goal once the work is done.
    waiting on you, Plunger asks the agent once to fix that. It skips goals you closed.
 5. The agent's task list cannot stay "doing" past the end of a turn.
 
-## Develop
-
-```
-node --test core/
-node core/build.mjs
-claude plugin validate adapters/claude-code
-claude plugin test adapters/claude-code
-```
-
-`core/` holds the logic: plain JavaScript with no dependencies, and Node tests. `node core/build.mjs`
-copies it into the plugin together with the version from `adapters/claude-code/.claude-plugin/plugin.json`;
-a test fails when a copy falls out of date. The plugin itself is
-`adapters/claude-code/hooks/register.tsx`, a Claude Code hooks module ("mod").
-
-To release a version:
-
-1. Raise the version in `plugin.json`. Users get nothing new while it stays the same.
-2. Add its entry at the top of `CHANGELOG.md`; a test fails without one.
-3. If the release changes the tracker rules or layout enough that existing trackers should follow,
-   set `RESYNC_FROM` in `core/tracker.mjs` to the new version.
-4. Run `node core/build.mjs` and the checks, commit, tag `v<version>` and push. Then publish a
-   GitHub release with the changelog entry as its notes.
-
-`docs/design.md` records the design and the decisions behind it.
-
-## Licence
+## License
 
 MIT
