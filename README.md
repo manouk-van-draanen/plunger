@@ -18,8 +18,8 @@ Supports **Claude Code** in the Claude desktop app (the panes are a desktop feat
 
 ## The pane
 
-- **Title**: the name of what plunger was switched on for: the session's title, the folder, or the
-  sidebar section. The tab shows the version, for example "Plunger (v1.0.0)".
+- **Title**: the name of what the pane shows: the session's title, the folder, the sidebar
+  section, or Everywhere. The tab shows the version, for example "Plunger (v1.1.0)".
 - **Marks**: each row carries the same marks the app's own task list uses: a dotted ring (to do or
   waiting on you), a turning arc (doing), a filled disc with a tick (done).
 - **Tracks** read in the order the work happens, close-out last. When the work follows a plan (a
@@ -44,22 +44,27 @@ A goal can be shared by several sessions: a session the agent starts for part of
 same goal, and a session with no goal is told the open goals of its section (or folder), so it joins
 the right one even when its brief left out the goal ID.
 
-Switched on for a folder, a section or everywhere, the pane shows every open goal there (a folder's
-goals include those of folders under it). With one goal, it looks the same as a session's own goal.
+With the folder or section view, every session there shows the same goals: every open goal of that
+folder (and folders under it) or section, then its closed goals, folded and titled "(closed)". A
+session in a worktree counts as its repository's. Everywhere shows every open goal. With one goal,
+it looks the same as a session's own goal.
 With several: Your steps of every goal come first, then Done when grouped under each goal's title,
 then each goal with its tracks (this session's goal open, the others folded to their title),
 separated by a wavy orange line.
 
 ## How it stays current
 
-1. The tracker rules sit in the agent's system prompt, and the tracker as it stands rides along
-   with each of your messages.
-2. Updates are small operations on row IDs. The agent's own task list is mirrored as a track, and a
-   task-list step that starts with a row ID ("T2.3 Write the parser") starts and finishes that row.
+1. The tracker rules sit in the agent's system prompt, and a compact copy of the tracker rides
+   along with each of your messages: open rows and a done count per section, so it stays small as
+   the goal fills up. A closed goal is one line.
+2. Updates are small operations on row IDs, and each answers with only what it changed plus one
+   summary line (the whole tracker on `create_goal`, `join_goal` or `show`). The agent's own task
+   list is mirrored as a track, and a task-list step that starts with a row ID ("T2.3 Write the
+   parser") starts and finishes that row.
 3. A rule tells the agent to pass the goal ID to sessions it starts.
 4. At the end of a turn, plunger asks the agent once to update the tracker when the turn did work
    (edits, commands, new sessions) without an update, or asked you something with no row
-   "waiting on you". It never asks twice in a row.
+   "waiting on you". It never asks twice in a row, and never for a goal you have closed.
 5. The agent's own task list never stays "doing" past the end of a turn.
 6. A step you finish with a slash command (say `/plugin uninstall x`) ticks itself when you run
    that exact command.
@@ -82,20 +87,25 @@ path to `/plugin marketplace add`. To update later, run `/plugin marketplace upd
 
 ## Use
 
-- `/plunger on [folder|session|section|all]`: switch plunger on for the current folder (the
-  default), this session, its sidebar section, or everywhere. plunger is off until you do. The pane
-  opens and the agent is asked once to sync the tracker with what the session already did (one
-  agent turn; that prompt is not shown in your chat). A session with no goal yet syncs once by
-  itself the first time plunger opens in it.
-  The last `/plunger on …` you ran in a session sets what its pane shows, as long as that switch
-  still covers the session: for a session, that session's goal; for a folder, a section or all,
-  every open goal there.
+- `/plunger on`: switch plunger on everywhere; every pane shows every open goal.
+- `/plunger on folder|session|section`: also switch plunger on everywhere, but every pane shows only
+  its own session's goals of that kind: the goals of its folder (and folders under it; a worktree
+  counts as its repository), its own session's goal, or the goals of its sidebar section (a session
+  in no section shows its folder's). Child sessions see the same goals as the session that started
+  them, closed goals included.
+  Running it again with another word switches every pane to that view.
+  Either way the pane opens. When the session did work since its last tracker update, the agent is
+  asked once to sync the tracker (one agent turn). When the
+  tracker is already up to date, nothing is asked, so no tokens are spent.
 - `/plunger off`: switch plunger off everywhere (every switch cleared; goals are kept). The pane
   closes at once here, and within a few seconds in every other session it was open in.
-- `/plunger off folder|session|section`: switch it off only there, even while it is on for all. The
-  most specific switch wins: session, then section, then folder, then all.
-- `/plunger`: say whether plunger is on here, through which switch, and the current goal, and sync
-  the tracker.
+- `/plunger off folder|session|section`: switch it off only there, while it stays on elsewhere. The
+  next `/plunger on` switches it on everywhere again.
+- What plunger asks the agent (the sync, ▶ Work on this) never shows in your chat, on any surface
+  or in any view: the prompt is a short label such as "plunger: sync the tracker", its row is drawn
+  as nothing, and the instructions ride along as context the app never draws.
+- `/plunger`: say whether plunger is on here, what the pane shows, and the current goal, and sync
+  the tracker if it is behind.
 
 When everything is done, tell the agent to close the goal.
 

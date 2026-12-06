@@ -7,6 +7,7 @@ import type { Goal, SeenSession, View } from '../types'
 import { TOOL_DESCRIPTION, TOOL_SCHEMA, TRACKER_RULES } from './lib/rules.mjs'
 import {
   applyOps, commandDone, isStale, mirrorTasks, noteTurn, stepTasks, summary, turnCheck, joinHint, rowsInOrder, turnFacts,
+  callsSinceUpdate, syncReason, changes, brief, compact,
 } from './lib/tracker.mjs'
 import type { Op } from './lib/tracker.mjs'
 import { VERSION } from './lib/version.mjs'
@@ -51,6 +52,24 @@ const SYNC_PROMPT =
   'does, keeping every row status. If there is nothing to track yet, change nothing. ' +
   'Then reply in one short line, and do no other work.'
 
+// What plunger asks the agent never shows in the chat. The prompt itself is a short label, and the
+// instructions ride along as context, which the app never draws; the label's row is hidden too
+// (see the UserMessage hook), so even where that hook does not run, only the label shows.
+const briefs = new Map<string, string>()
+const SYNC_LABEL = 'plunger: sync the tracker'
+const workLabel = (rowId: string) => `plunger: work on ${rowId}`
+const LABEL = /^plunger: (?:sync the tracker|work on [A-Za-z0-9.]+)$/
+/** The label a prompt carries, the app's frame line ("The plunger plugin sent a message:") left out. */
+function labelOf(text: string): string {
+  const lines = String(text ?? '').split('\n').map((l) => l.trim()).filter(Boolean)
+  const body = (/plugin sent a message:?$/.test(lines[0] ?? '') ? lines.slice(1) : lines).join(' ')
+  return LABEL.test(body) ? body : ''
+}
+function askQuietly($: any, label: string, brief: string): Promise<unknown> {
+  briefs.set(label, brief)
+  return $.prompt.submit({ text: label })
+}
+
 /** Follow the switches: when plunger turns on for this session, open it here (and sync a session with no goal once). */
 async function checkSwitch($: any): Promise<void> {
   const enabled = await folderIsOn($)
@@ -65,8 +84,25 @@ async function checkSwitch($: any): Promise<void> {
   if (!enabled) return
   await registerTool($)
   void $.ui.open({ id: GOAL_PANE, title: GOAL_TITLE })
-  // The first time plunger opens in a session that has no goal yet, that session syncs once.
-  if (!(await loadGoal($)) && !(await $.store.get('synced:' + (await $.session.id())))) syncNow($)
+  // Opened here: a sync only if this session's tracker is behind.
+  await maybeSync($)
+}
+
+/**
+ * Ask the agent to sync only when the tracker is behind (work since its last tracker call, or a
+ * stale goal); a reload or a toggle alone asks nothing, so no turn is spent re-reading the
+ * conversation for nothing. Returns whether a sync was asked.
+ */
+async function maybeSync($: any): Promise<boolean> {
+  try {
+    const messages = (await $.session.messages()) as { role?: string; toolUses?: { tool: string; input?: unknown }[] }[]
+    const reason = syncReason(await loadGoal($), callsSinceUpdate(Array.isArray(messages) ? messages : []), Date.now())
+    if (!reason) return false
+    syncNow($)
+    return true
+  } catch {
+    return false
+  }
 }
 
 async function closePane($: any): Promise<void> {
@@ -89,10 +125,6 @@ async function retitlePane($: any): Promise<void> {
 }
 
 function syncNow($: any) {
-  // Once asked, a session is not asked again when plunger opens in it; /plunger still asks.
-  void Promise.resolve($.session.id())
-    .then((sid: string) => $.store.set('synced:' + sid, Date.now()))
-    .catch(() => {})
   // A prompt can't be submitted from inside the slash command (that turn is still held), so it
   // goes out just after the command has answered.
   setTimeout(() => {
@@ -100,7 +132,7 @@ function syncNow($: any) {
       .then(async () => {
         // A session with no goal hears which goals are open here, so it joins rather than adds one.
         const hint = (await loadGoal($)) ? '' : joinHint(await nearbyGoals($).catch(() => []))
-        return $.prompt.submit({ text: hint ? SYNC_PROMPT + ' ' + hint.trim() : SYNC_PROMPT })
+        return askQuietly($, SYNC_LABEL, hint ? SYNC_PROMPT + ' ' + hint.trim() : SYNC_PROMPT)
       })
       .catch(() => {})
   }, 0)
@@ -115,6 +147,13 @@ type Places = { folders: string[]; sessions: string[]; sections: string[] }
 type Switches = { all: boolean; on: Places; off: Places }
 type Scope = 'folder' | 'session' | 'section' | 'all'
 const NONE = (): Places => ({ folders: [], sessions: [], sections: [] })
+/** What every pane shows under each view. */
+const SHOWS: Record<Scope, string> = {
+  all: 'every open goal',
+  folder: "each session's folder goals",
+  session: "each session's own goal",
+  section: "each session's sidebar section goals",
+}
 
 async function switchesOf($: any): Promise<Switches> {
   const saved = (await $.store.get('switches')) as Switches | undefined
@@ -126,6 +165,8 @@ async function switchesOf($: any): Promise<Switches> {
 }
 
 const covers = (folder: string, cwd: string) => cwd === norm(folder) || cwd.startsWith(norm(folder) + '/')
+/** The repository a worktree folder belongs to ('<repo>/.claude/worktrees/<name>/...' -> '<repo>'); other folders as they are. */
+const repoOf = (folder: string) => norm(folder).replace(/\/\.claude\/worktrees\/.*$/, '')
 
 /** Whether plunger is on here, and which switch decided it ('' when no switch covers this session). */
 async function stateHere($: any): Promise<{ on: boolean; by: Scope | '' }> {
@@ -146,27 +187,17 @@ async function stateHere($: any): Promise<{ on: boolean; by: Scope | '' }> {
 }
 
 /**
- * What this session's pane shows: the view its last `/plunger on` asked for, while that switch is
- * still on and covers the session; else the switch that decides by the usual order.
+ * What this session's pane shows, once plunger is on here: the view the last `/plunger on` chose,
+ * for every session (each sees its own session's, folder's or section's goals; everywhere: all).
+ * A session in no sidebar section shows its folder's goals for the section view.
  */
 async function viewHere($: any): Promise<{ on: boolean; by: Scope | '' }> {
   const here = await stateHere($)
   if (!here.on) return here
-  const sid = await $.session.id()
-  const chosen = (await $.store.get('view:' + sid)) as Scope | undefined
-  if (!chosen || chosen === here.by) return here
-  const sw = await switchesOf($)
-  const cwd = norm(await $.session.cwd())
-  const covered = {
-    session: () => sw.on.sessions.includes(sid),
-    section: async () => {
-      const section = await sectionOf($).catch(() => '')
-      return !!section && sw.on.sections.includes(section) && !sw.off.sections.includes(section)
-    },
-    folder: () => sw.on.folders.some((f) => covers(f, cwd)) && !sw.off.folders.some((f) => covers(f, cwd)),
-    all: () => sw.all,
-  }[chosen]
-  return covered && (await covered()) ? { on: true, by: chosen } : here
+  // No view chosen yet (switches set by an earlier version): the switch that turned it on here.
+  const chosen = ((await $.store.get('view')) as Scope | undefined) ?? (here.by || 'all')
+  if (chosen === 'section' && !(await sectionOf($).catch(() => ''))) return { on: true, by: 'folder' }
+  return { on: true, by: chosen }
 }
 
 async function folderIsOn($: any): Promise<boolean> {
@@ -296,16 +327,22 @@ async function refresh($: any): Promise<void> {
     pick = (g) => !!name && (g.section || '').toLowerCase() === name.toLowerCase()
   } else if (here.by === 'folder') {
     // The switched-on folder that covers this session: its goals, and those of folders under it.
-    const cwd = norm(await $.session.cwd())
+    // A session in a worktree counts as its repository's, as do goals made in worktrees.
+    const cwd = repoOf(await $.session.cwd())
     const sw = await switchesOf($)
     const root = norm(sw.on.folders.filter((f) => covers(f, cwd)).sort((a, b) => b.length - a.length)[0] ?? cwd)
     name = root.split('/').filter(Boolean).pop() ?? root
-    pick = (g) => covers(root, norm(g.folder))
+    pick = (g) => covers(root, repoOf(g.folder))
   } else {
     name = 'Everywhere'
   }
-  const others = (await allGoals($)).filter((g) => !g.closedAt && g.id !== mine?.id && pick(g)).sort((a, b) => b.updatedAt - a.updatedAt)
-  await update($, view, () => ({ by: here.by, name, goals: [...own, ...others] }))
+  // Every session of a section or folder sees the same goals: open ones, then closed ones (folded).
+  // Everywhere shows open goals only, as closed ones would pile up.
+  const recent = (a: Goal, b: Goal) => (b.closedAt || b.updatedAt || 0) - (a.closedAt || a.updatedAt || 0)
+  const goals = (await allGoals($)).filter((g) => g.id !== mine?.id && pick(g))
+  const open = [...own.filter((g) => !g.closedAt), ...goals.filter((g) => !g.closedAt).sort(recent)]
+  const closed = here.by === 'all' ? own.filter((g) => g.closedAt) : [...own.filter((g) => g.closedAt), ...goals.filter((g) => g.closedAt)].sort(recent)
+  await update($, view, () => ({ by: here.by, name, goals: [...open, ...closed] }))
 }
 
 /**
@@ -344,10 +381,13 @@ async function runTracker($: any, ops: Op[]) {
   }
   const errors: string[] = []
   const created: string[] = []
-  let rest = ops
-  const join = ops.find((o) => o.op === 'join_goal')
+  // show: the whole tracker on request, changing nothing.
+  const show = ops.some((o) => o.op === 'show')
+  let rest = ops.filter((o) => o.op !== 'show')
+  const before = await loadGoal($)
+  const join = rest.find((o) => o.op === 'join_goal')
   if (join) {
-    rest = ops.filter((o) => o !== join)
+    rest = rest.filter((o) => o !== join)
     const id = String(join.goal ?? '')
     if (await $.store.get('goal:' + id)) await $.store.set('session:' + session, id)
     else errors.push(`join_goal: no goal "${id}"`)
@@ -377,14 +417,19 @@ async function runTracker($: any, ops: Op[]) {
         return r.goal as Goal
       })
     }
-  } else if (id && !goal) {
+  } else if (id && !goal && !(show && !join && !create)) {
     goal = await changeGoal($, id, (g) => ({ ...g, updatedAt: ctx.now, updatedBy: session, turnsWithoutUpdate: 0 }))
   }
   await refresh($)
+  const after = goal ?? (await loadGoal($))
+  // The whole tracker for create_goal, join_goal and show; otherwise only what changed and one line.
+  // The tracker as it stands already rides along with each prompt, so it is not echoed every call.
+  const whole = show || !!create || !!join
+  const changed = whole ? [] : changes(before && before.id === after?.id ? before : null, after)
   const parts = [
     created.length ? `Created: ${created.join(', ')}` : '',
     errors.length ? ['Errors:', ...errors.map((x) => `- ${x}`)].join(NL) : '',
-    summary(goal ?? (await loadGoal($))),
+    whole ? summary(after) : [...changed, brief(after)].join(NL),
   ]
   return parts.filter(Boolean).join(NL + NL)
 }
@@ -404,7 +449,7 @@ async function workOn($: any, goal: Goal, rowId: string): Promise<void> {
   const here = await $.session.id()
   const by = r.by || goal.sessions?.[0] || goal.updatedBy || ''
   const info = by && by !== here ? ((await $.store.get('info:' + by)) as SeenSession | undefined) : undefined
-  await $.prompt.submit({ text: workPrompt(goal, r, by === here || !by ? null : info ?? { local: '', title: '', link: '' }) })
+  await askQuietly($, workLabel(r.id), workPrompt(goal, r, by === here || !by ? null : info ?? { local: '', title: '', link: '' }))
 }
 
 /** The prompt ▶ sends: the row, its goal, and where the work belongs. */
@@ -436,7 +481,7 @@ export const register: Register = (on) => {
     void Promise.resolve($.store.keys())
       .then((keys: string[]) => Promise.all(keys.filter((k) => k.startsWith('debug:')).map((k) => $.store.delete(k))))
       .catch(() => {})
-    await $.command.register({ name: 'plunger', description: 'plunger goal tracker: on [folder|session|section|all], off (everywhere) or off folder|session|section, or status' })
+    await $.command.register({ name: 'plunger', description: 'plunger goal tracker: on (every goal) or on folder|session|section (that view, everywhere), off (everywhere) or off folder|session|section, or status' })
     try {
       // Every tick also checks the switches, so a session switched on from elsewhere (its folder,
       // its sidebar section, all) opens plunger without a reload.
@@ -453,60 +498,62 @@ export const register: Register = (on) => {
     return next(e)
   })
 
-  // /plunger on [folder|session|section|all] (folder by default); /plunger off switches it off
-  // everywhere, /plunger off folder|session|section only there; /plunger alone gives the status.
+  // /plunger on [folder|session|section] switches it on everywhere; the word chooses what every pane
+  // shows: each session's own goal, its folder's goals, or its section's goals (all of them without
+  // one). /plunger off switches it off everywhere, /plunger off folder|session|section only there;
+  // /plunger alone gives the status. ("all" is still accepted, as earlier versions named it.)
   on('command.run', { command: 'plunger' }, async ($, e) => {
     const [verb = '', rawScope = ''] = String(e.args ?? '').trim().toLowerCase().split(/\s+/)
     const named = rawScope === 'folder' || rawScope === 'session' || rawScope === 'section' || rawScope === 'all'
-    const scope: Scope = named ? (rawScope as Scope) : verb === 'off' ? 'all' : 'folder'
+    const scope: Scope = named ? (rawScope as Scope) : 'all'
     const cwd = await $.session.cwd()
     const sid = await $.session.id()
     const sw = await switchesOf($)
     const section = scope === 'section' ? await sectionOf($).catch(() => '') : ''
-    if (scope === 'section' && !section && (verb === 'on' || verb === 'off')) {
-      return { text: 'This session is in no sidebar section. Use folder, session or all instead.' }
+    if (scope === 'section' && !section && verb === 'off') {
+      return { text: 'This session is in no sidebar section. Use folder or session instead, or no place for everywhere.' }
     }
     const where = { all: 'everywhere', folder: cwd, session: 'this session', section: `the sidebar section "${section}"` }[scope]
-    // One place (this folder, session or section) moved to the on or the off list.
-    const place = (to: 'on' | 'off'): Switches => {
-      const from = to === 'on' ? 'off' : 'on'
+    // One place (this folder, session or section) moved to the off list.
+    const placeOff = (): Switches => {
       const add = (xs: string[], x: string) => (xs.some((y) => norm(y) === norm(x)) ? xs : [...xs, x])
       const drop = (xs: string[], x: string) => xs.filter((y) => norm(y) !== norm(x))
       const key = scope === 'folder' ? 'folders' : scope === 'session' ? 'sessions' : 'sections'
       const value = scope === 'folder' ? cwd : scope === 'session' ? sid : section
-      return { ...sw, [to]: { ...sw[to], [key]: add(sw[to][key], value) }, [from]: { ...sw[from], [key]: drop(sw[from][key], value) } } as Switches
+      return { ...sw, off: { ...sw.off, [key]: add(sw.off[key], value) }, on: { ...sw.on, [key]: drop(sw.on[key], value) } } as Switches
     }
     if (verb === 'on') {
-      await $.store.set('switches', scope === 'all' ? { ...sw, all: true } : place('on'))
-      // The last switch asked for here also sets this session's view (see viewHere).
-      await $.store.set('view:' + sid, scope)
-      const now = await stateHere($)
-      await update($, isOn, () => now.on)
-      if (!now.on) return { text: `plunger is on for ${where}, but still off here: switched off for this ${now.by}.` }
+      // On everywhere, every earlier on or off for one place cleared; the word sets every pane's view.
+      await $.store.set('switches', { all: true, on: NONE(), off: NONE() })
+      await $.store.set('view', scope)
+      await update($, isOn, () => true)
       await registerTool($)
       await $.ui.open({ id: GOAL_PANE, title: GOAL_TITLE })
-      syncNow($)
-      return { text: `plunger is on for ${where}. The goal tracker opens beside the chat and syncs with this session.` }
+      await refresh($)
+      const synced = await maybeSync($)
+      return { text: `plunger is on everywhere, showing ${SHOWS[scope]}. The goal tracker opens beside the chat${synced ? ' and syncs with this session' : '; it is up to date with this session'}.` }
     }
     if (verb === 'off') {
       // Off everywhere clears every switch; off for one place switches it off there, even under all.
-      await $.store.set('switches', scope === 'all' ? { all: false, on: NONE(), off: NONE() } : place('off'))
+      await $.store.set('switches', scope === 'all' ? { all: false, on: NONE(), off: NONE() } : placeOff())
       const now = await stateHere($)
       await update($, isOn, () => now.on)
       if (!now.on) await closePane($)
-      const tail = now.on ? ` It is still on here, switched on for ${now.by === 'all' ? 'all' : `this ${now.by}`}.` : ''
+      const tail = now.on ? ` It is still on here, switched on ${now.by === 'all' ? 'everywhere' : `for this ${now.by}`}.` : ''
       return { text: `plunger is off ${scope === 'all' ? 'everywhere' : `for ${where}`}. Existing goals are kept.${tail}` }
     }
     const goal = await loadGoal($)
     const now = await stateHere($)
+    let synced = false
     if (now.on) {
       await $.ui.open({ id: GOAL_PANE, title: GOAL_TITLE })
-      syncNow($)
+      synced = await maybeSync($)
     }
-    const by = now.by === 'all' ? 'all' : `this ${now.by}`
-    const state = now.on ? `on here (switched on for ${by})` : now.by ? `off here (switched off for ${by})` : 'off here'
+    const by = now.by === 'all' ? 'everywhere' : `for this ${now.by}`
+    const shows = now.on ? `, showing ${SHOWS[(await viewHere($)).by || 'all']}` : ''
+    const state = now.on ? `on here (switched on ${by}${shows})` : now.by ? `off here (switched off ${by})` : 'off here'
     return {
-      text: `plunger is ${state}. ${goal ? `Goal ${goal.id}: ${goal.title}.` : 'No goal in this session.'} Use /plunger on [folder|session|section|all], /plunger off (everywhere) or /plunger off folder|session|section.`,
+      text: `plunger is ${state}. ${goal ? `Goal ${goal.id}: ${goal.title}.` : 'No goal in this session.'}${now.on ? (synced ? ' The tracker syncs with this session.' : ' The tracker is up to date with this session.') : ''} Use /plunger on to show every goal, /plunger on folder|session|section to show each session's own folder's, session's or section's goals, and /plunger off (everywhere) or /plunger off folder|session|section.`,
     }
   })
 
@@ -548,11 +595,19 @@ export const register: Register = (on) => {
   on('classic.UserPromptSubmit', async ($, e, next) => {
     const result = await next(e)
     try {
-      if (!(await read($, isOn))) return result
+      // plunger's own prompt is a short label; its instructions ride along here, as context the
+      // app never draws.
+      const prompt = String((e as any).prompt ?? '')
+      const label = labelOf(prompt)
+      const brief = label ? briefs.get(label) : undefined
+      if (label) briefs.delete(label)
+      const extra = brief ? [brief] : []
+      if (!(await read($, isOn))) return extra.length ? { ...result, additionalContext: [...(result.additionalContext ?? []), ...extra] } : result
       calls = []
-      await keepPrompt($, String((e as any).prompt ?? ''))
-      const text = summary(await loadGoal($))
-      return { ...result, additionalContext: [...(result.additionalContext ?? []), text] }
+      if (!label) await keepPrompt($, prompt)
+      // Compact: open rows and done counts only, so it does not grow as the goal matures.
+      const text = compact(await loadGoal($))
+      return { ...result, additionalContext: [...(result.additionalContext ?? []), ...extra, text] }
     } catch {
       return result
     }
@@ -625,17 +680,21 @@ export const register: Register = (on) => {
     return result
   })
 
-  // The sync prompt is for the agent, not the owner: its row in the chat is drawn as nothing (the
-  // agent still reads it; the full transcript view, ctrl+o, still shows it).
+  // Every prompt plunger sends is for the agent, not the owner: its row is drawn as nothing on every
+  // surface and in every view, the full transcript view included. A row stored with no origin is
+  // known by its label (or, from older versions, its opening words).
   on('ui.render', { component: 'UserMessage' }, ($, e, next) => {
-    const p = e.props as { text?: string; origin?: { kind?: string; name?: string }; isExpanded?: boolean }
-    // The row's text carries the app's frame ("The plunger plugin sent a message:") before the prompt.
-    const mine = p.origin?.kind === 'plugin' && p.origin?.name === 'plunger' && /^(?:[^\n]*\n)?plunger sync:/.test(String(p.text ?? ''))
-    // Only the terminal's ctrl+o view shows it in full; the desktop app reports every row as expanded.
-    if (!mine || (p.isExpanded && (e as any).surface === 'terminal')) return next(e)
+    const p = e.props as { text?: string; origin?: { kind?: string; name?: string } }
+    const lines = String(p.text ?? '').split('\n').map((l) => l.trim()).filter(Boolean)
+    // The app may put its frame ("The plunger plugin sent a message:") on the first line.
+    const body = (/plugin sent a message:?$/.test(lines[0] ?? '') ? lines.slice(1) : lines).join(' ')
+    const fromPlunger = p.origin?.kind === 'plugin' && p.origin?.name === 'plunger'
+    const unstamped = !p.origin || p.origin.kind === 'unclassified'
+    const looksMine = LABEL.test(body) || /^plunger(?: sync:|: the owner wants to work on )/.test(body)
+    if (!fromPlunger && !(unstamped && looksMine)) return next(e)
     const { Box } = $.ui.resolve(e)
     return <Box />
-  })
+  }).catch(($, e, next) => next(e))
 
   on('ui.render', { component: 'Pane', requestId: GOAL_PANE }, async ($, e) => {
     const ui = $.ui.resolve(e)
@@ -1119,29 +1178,31 @@ function scopeView(ui: any, v: View, mine: string, folds: Folds, acts: (g: Goal)
   // One goal here: drawn as a session's own goal is, with no goal title and no waves.
   if (v.goals.length === 1) return goalView(ui, v.goals[0], folds, acts(v.goals[0]), v.name)
   const all = routed(acts, v.goals)
-  const steps = v.goals.flatMap((g) => tag(g, g.yourSteps))
+  // Closed goals are listed below, folded; their rows stay out of the shared lists and the count.
+  const live = v.goals.filter((g) => !g.closedAt)
+  const steps = live.flatMap((g) => tag(g, g.yourSteps))
   // Done when of several goals: one list, each goal's rows under its title.
-  const ends = v.goals.flatMap((g) => tag(g, g.doneWhen).map((r) => ({ ...r, group: g.title })))
+  const ends = live.flatMap((g) => tag(g, g.doneWhen).map((r) => ({ ...r, group: g.title })))
   const tracksOf = (g: Goal): List[] => g.tracks.map((t): List => [trackKey(g.id, t), t.title, tag(g, rowsInOrder(t)), trackStatus(t.rows) === 'doing'])
   const folding: [string, boolean][] = [
     ...(steps.length ? [['scope/your-steps', true] as [string, boolean]] : []),
     ...(ends.length ? [['scope/done-when', true] as [string, boolean]] : []),
-    ...v.goals.flatMap((g) => [[`${g.id}/goal`, g.id === mine] as [string, boolean], ...foldable(tracksOf(g))]),
+    ...v.goals.flatMap((g) => [[`${g.id}/goal`, g.id === mine && !g.closedAt] as [string, boolean], ...foldable(tracksOf(g))]),
   ]
   return (
     <ui.Box flexDirection="column" gap={1}>
-      {topView(ui, v.name, v.goals.flatMap(rowsOf), folds, folding, false)}
+      {topView(ui, v.name, live.flatMap(rowsOf), folds, folding, false)}
       {section(ui, folds, 'scope/your-steps', 'Your steps', steps, all, true)}
       {section(ui, folds, 'scope/done-when', 'Done when', ends, all, true)}
       {wave(ui, 'top')}
       {v.goals.map((g, i) => {
         const key = `${g.id}/goal`
-        const open = folds.isOpen(key, g.id === mine)
+        const open = folds.isOpen(key, g.id === mine && !g.closedAt)
         return (
           <ui.Box key={`goal-${g.id}`} flexDirection="column" gap={1}>
             <ui.Box key={`head-${key}`} flexDirection="row" alignItems="center" gap={1} paddingRight={1}>
               <ui.Box flexDirection="row" flexGrow={1} flexShrink={1} minWidth={0}>
-                {sectionTitle(ui, `fold-${key}`, g.title, open, () => folds.setOpen(key, !open), true)}
+                {sectionTitle(ui, `fold-${key}`, g.closedAt ? `${g.title} (closed)` : g.title, open, () => folds.setOpen(key, !open), true)}
               </ui.Box>
               <ui.Box width={RIGHT} flexShrink={0} />
             </ui.Box>

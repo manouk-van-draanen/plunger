@@ -404,6 +404,8 @@ export function joinHint(goals) {
  * turn: { didWork, touchedTracker, asksOwner }. Returns a reason string, or null.
  */
 export function turnCheck(goal, turn, nearby = []) {
+  // A closed goal is the owner's finished business: never block a turn to edit it.
+  if (goal && goal.closedAt) return null;
   if (!goal) {
     return turn.didWork
       ? 'plunger: this session has no goal in its tracker. ' + joinHint(nearby) +
@@ -469,6 +471,91 @@ export function summary(goal) {
 
 const WORK_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Bash', 'PowerShell']);
 const WORK_PATTERNS = [/start_session$/, /publish_(version|files)$/, /edit_version$/];
+const isWork = (tool) => WORK_TOOLS.has(tool) || WORK_PATTERNS.some((p) => p.test(tool));
+const isTracker = (tool) => /^mcp__plunger__tracker$/.test(tool);
+
+/**
+ * The tool calls of a session after its last tracker call ([{ tool, input }]), from its messages
+ * ([{ role, toolUses? }]); every call when the tracker was never called.
+ */
+export function callsSinceUpdate(messages) {
+  const calls = (messages || []).flatMap((m) => (Array.isArray(m && m.toolUses) ? m.toolUses : []));
+  const last = calls.map((c) => isTracker(c.tool)).lastIndexOf(true);
+  return calls.slice(last + 1);
+}
+
+/**
+ * Why a session's tracker is behind, or null when it is not: work happened since the last tracker
+ * call (edits, commands, sessions started), or the goal is stale. A sync is asked only then, never
+ * for a reload or a toggle alone.
+ */
+export function syncReason(goal, callsSince, now = Date.now()) {
+  if (callsSince.some((c) => isWork(c.tool))) return 'work happened since the last tracker update';
+  if (goal && isStale(goal, now)) return 'the tracker is stale';
+  return null;
+}
+
+const allRows = (goal) => [...goal.doneWhen, ...goal.tracks.flatMap((t) => t.rows), ...goal.yourSteps];
+const rowLine = (r) => `${r.id} [${r.status}]${r.proposed ? ' (proposed)' : ''} ${r.text}${r.note ? ` (${r.note.slice(0, 80)})` : ''}`;
+
+/** What a call changed, one line each: the title and Now line, new tracks, rows touched or removed. */
+export function changes(before, after) {
+  if (!after) return [];
+  if (!before) return summary(after).split('\n');
+  const lines = [];
+  if (after.title !== before.title) lines.push(`Title: ${after.title}`);
+  if (after.now !== before.now) lines.push(`Now: ${after.now || '(not set)'}`);
+  const tracksBefore = new Set(before.tracks.map((t) => t.id));
+  for (const t of after.tracks) if (!tracksBefore.has(t.id)) lines.push(`${t.id} ${t.title} (new track)`);
+  const was = new Map(allRows(before).map((r) => [r.id, r]));
+  const now = new Map(allRows(after).map((r) => [r.id, r]));
+  for (const [id, r] of now) if (!was.has(id) || rowLine(was.get(id)) !== rowLine(r)) lines.push(rowLine(r));
+  for (const id of was.keys()) if (!now.has(id)) lines.push(`${id} removed`);
+  for (const t of before.tracks) if (!after.tracks.some((x) => x.id === t.id)) lines.push(`${t.id} removed`);
+  if (!before.closedAt && after.closedAt) lines.push('Goal closed');
+  if (before.closedAt && !after.closedAt) lines.push('Goal reopened');
+  return lines;
+}
+
+/**
+ * The tracker that rides along with each prompt, kept small as a goal matures: the goal line, the
+ * Now line, each section with its done count and its open rows only. A closed goal is one line.
+ * The whole tracker is the tracker tool's show op.
+ */
+export function compact(goal) {
+  if (!goal) return summary(goal);
+  if (goal.closedAt) return `plunger tracker: goal ${goal.id} "${goal.title}" is closed. Reopen it with reopen_goal only if the owner asks.`;
+  const all = allRows(goal);
+  const section = (name, rows) => {
+    const done = rows.filter((r) => r.status === 'done').length;
+    const head = rows.length ? `${name}: ${done} of ${rows.length} done` : `${name}: none`;
+    return [head, ...rows.filter((r) => r.status !== 'done').map((r) => `  ${rowLine(r)}${r.command ? ` [done when the owner runs ${r.command}]` : ''}`)];
+  };
+  const lines = [
+    `plunger tracker: goal ${goal.id} "${goal.title}" (${all.filter((r) => r.status === 'done').length} of ${all.length} done)`,
+    `Now: ${goal.now || '(not set)'}`,
+    ...section('Done when', goal.doneWhen),
+    ...goal.tracks.flatMap((t) => section(`${t.id} ${t.title}`, t.rows)),
+    ...section('Your steps (owner)', goal.yourSteps),
+  ];
+  if (readyToClose(goal)) lines.push('(Every Done-when row is done: ask the owner whether to close the goal.)');
+  if (isStale(goal)) lines.push('(Stale: no tracker update for a while.)');
+  lines.push("(The whole tracker: the tracker tool's show op.)");
+  return lines.join('\n');
+}
+
+/** One line: the goal, how many rows are done, how many wait on the owner; plus the hints summary gives. */
+export function brief(goal) {
+  if (!goal) return summary(goal);
+  const rows = allRows(goal);
+  const done = rows.filter((r) => r.status === 'done').length;
+  const waiting = rows.filter((r) => r.status === 'waiting on you').length;
+  const lines = [`Goal ${goal.id} "${goal.title}": ${done} of ${rows.length} done, ${waiting} waiting on you.`];
+  if (goal.closedAt) lines.push('(Closed by the owner. Reopen it with reopen_goal only if the owner asks.)');
+  else if (readyToClose(goal)) lines.push('(Every Done-when row is done: ask the owner whether to close the goal.)');
+  if (isStale(goal)) lines.push('(Stale: no tracker update for a while.)');
+  return lines.join('\n');
+}
 
 /**
  * Facts about a finished turn, from its tool calls ([{ tool, input? }]) and the final reply text.

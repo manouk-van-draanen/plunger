@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   newGoal, applyOps, mirrorTasks, turnCheck, joinHint, rowsInOrder, noteTurn, isStale, summary,
   STATUSES, STALE_TURNS, STALE_MS, turnFacts, stepTasks, readyToClose, commandDone, commandLine,
+  callsSinceUpdate, syncReason, changes, brief, compact,
 } from './tracker.mjs';
 
 test('stepTasks moves the Agent tasks track on from step updates', () => {
@@ -20,16 +21,17 @@ test('stepTasks moves the Agent tasks track on from step updates', () => {
   assert.equal(stepTasks(sample(), { advance: true }, ctx()).tracks.some((t) => t.id === 'tasks'), false);
 });
 
-const T0 = Date.UTC(2026, 11, 5, 12, 0);
+// The run's own clock (to the minute), so a sample goal is never a day old and stale.
+const T0 = Math.floor(Date.now() / 60000) * 60000;
 const ctx = (extra = {}) => ({ now: T0, session: 's1', ...extra });
 
 function sample() {
   const { goal } = applyOps(null, [{
     op: 'create_goal',
-    title: 'M3 Identity and Change',
+    title: 'Search Feature',
     now: 'Design merged; T1 running.',
-    doneWhen: ['Renumbered AFs show as renumbered', 'Two runs give identical bytes'],
-    tracks: [{ title: 'Plan', rows: ['Read the plan', 'Write the LLD'] }, { title: 'Tasks', rows: ['T1 Canonicaliser'] }],
+    doneWhen: ['Results show in under a second', 'Empty queries return nothing'],
+    tracks: [{ title: 'Plan', rows: ['Read the plan', 'Write the design'] }, { title: 'Tasks', rows: ['T1 Indexer'] }],
     yourSteps: ['Merge the docs PR'],
   }], ctx({ folder: 'C:/Git/demo/repos/app' }));
   return goal;
@@ -39,7 +41,7 @@ function sample() {
 test('create_goal builds a goal with IDs for every row', () => {
   const g = sample();
   assert.match(g.id, /^g-[a-z0-9]+$/);
-  assert.equal(g.title, 'M3 Identity and Change');
+  assert.equal(g.title, 'Search Feature');
   assert.equal(g.folder, 'C:/Git/demo/repos/app');
   assert.deepEqual(g.doneWhen.map((r) => [r.id, r.status]), [['D1', 'to do'], ['D2', 'to do']]);
   assert.deepEqual(g.tracks.map((t) => [t.id, t.title]), [['T1', 'Plan'], ['T2', 'Tasks']]);
@@ -101,8 +103,8 @@ test('move_row places a row in its track and keeps the order the agent set', () 
 test('a task-list step that starts with a row ID moves that row as the step starts and finishes', () => {
   const at = (g, id) => g.tracks.flatMap((t) => t.rows).find((r) => r.id === id).status;
   let g = mirrorTasks(sample(), [
-    { content: 'T1.2 Write the LLD', status: 'in_progress' },
-    { content: 't2.1: canonicaliser', status: 'pending' },
+    { content: 'T1.2 Write the design', status: 'in_progress' },
+    { content: 't2.1: indexer', status: 'pending' },
     { content: 'Run the checks', status: 'pending' },
   ], ctx());
   assert.equal(at(g, 'T1.2'), 'doing');
@@ -116,7 +118,7 @@ test('a task-list step that starts with a row ID moves that row as the step star
   assert.equal(at(g, 'T2.1'), 'doing');
   // A step that links nothing, or a row set by hand since, is left alone.
   g = applyOps(g, [{ op: 'update_row', id: 'T1.2', status: 'to do' }], ctx()).goal;
-  g = mirrorTasks(g, [{ content: 'T1.2 Write the LLD', status: 'completed' }, { content: 'Y1 Merge', status: 'completed' }, { content: 'D1 thing', status: 'completed' }], ctx());
+  g = mirrorTasks(g, [{ content: 'T1.2 Write the design', status: 'completed' }, { content: 'Y1 Merge', status: 'completed' }, { content: 'D1 thing', status: 'completed' }], ctx());
   assert.equal(at(g, 'T1.2'), 'to do');
   assert.equal(g.yourSteps[0].status, 'to do');
   assert.equal(g.doneWhen[0].status, 'to do');
@@ -159,9 +161,9 @@ test('IDs are not reused after a removal', () => {
 });
 
 test('set changes the title and the Now line', () => {
-  const { goal } = applyOps(sample(), [{ op: 'set', now: 'T2 running.', title: 'M3' }], ctx());
+  const { goal } = applyOps(sample(), [{ op: 'set', now: 'T2 running.', title: 'Search' }], ctx());
   assert.equal(goal.now, 'T2 running.');
-  assert.equal(goal.title, 'M3');
+  assert.equal(goal.title, 'Search');
 });
 
 test('bad operations are reported and change nothing else', () => {
@@ -233,10 +235,10 @@ test('asks for a goal when work happened and there is none', () => {
 });
 
 test('without a goal, names the open goals nearby to join', () => {
-  const nearby = [{ id: 'g-m3', title: 'M3 Identity and change' }];
+  const nearby = [{ id: 'g-search', title: 'Search feature' }];
   const reason = turnCheck(null, turn(), nearby);
   assert.match(reason, /join_goal/);
-  assert.match(reason, /g-m3 "M3 Identity and change"/);
+  assert.match(reason, /g-search "Search feature"/);
   assert.equal(joinHint([]), '');
 });
 
@@ -264,10 +266,10 @@ test('a goal turns stale after several turns of work without an update', () => {
 // ---------- prompt summary ----------
 test('summary lists the goal, its rows with IDs and statuses', () => {
   const s = summary(sample());
-  assert.match(s, /M3 Identity and Change/);
-  assert.match(s, /D1 \[to do\] \(proposed\) Renumbered AFs/);
+  assert.match(s, /Search Feature/);
+  assert.match(s, /D1 \[to do\] \(proposed\) Results show/);
   assert.match(s, /T1 Plan/);
-  assert.match(s, /T1\.2 \[to do\] Write the LLD/);
+  assert.match(s, /T1\.2 \[to do\] Write the design/);
   assert.match(s, /Y1 \[to do\] Merge the docs PR/);
 });
 
@@ -338,29 +340,29 @@ test('a Done-when row is only marked done with evidence', () => {
   let r = applyOps(g, [{ op: 'update_row', id: 'D1', status: 'done' }], ctx());
   assert.match(r.errors[0], /evidence/);
   assert.equal(r.goal.doneWhen[0].status, 'to do');
-  r = applyOps(g, [{ op: 'update_row', id: 'D1', status: 'done', evidence: 'renumber test passes' }], ctx());
+  r = applyOps(g, [{ op: 'update_row', id: 'D1', status: 'done', evidence: 'speed test passes' }], ctx());
   assert.deepEqual(r.errors, []);
-  assert.equal(r.goal.doneWhen[0].evidence, 'renumber test passes');
+  assert.equal(r.goal.doneWhen[0].evidence, 'speed test passes');
   // Track rows and your steps need none.
   r = applyOps(g, [{ op: 'update_row', id: 'T1.1', status: 'done' }, { op: 'update_row', id: 'Y1', status: 'done' }], ctx());
   assert.deepEqual(r.errors, []);
 });
 
 test('Done-when rows carry the owner\'s words; the rest are proposals until accepted', () => {
-  const owner = (s) => 'make renumbered AFs show as renumbered please'.includes(s);
+  const owner = (s) => 'make results show in under a second please'.includes(s);
   const { goal, errors } = applyOps(null, [{
     op: 'create_goal', title: 'x',
-    doneWhen: [{ text: 'Renumbered AFs show', source: 'renumbered AFs show as renumbered' }, 'Identical bytes'],
+    doneWhen: [{ text: 'Results show fast', source: 'results show in under a second' }, 'Empty queries'],
   }], ctx({ isOwnerWords: owner }));
   assert.deepEqual(errors, []);
-  assert.equal(goal.doneWhen[0].source, 'renumbered AFs show as renumbered');
+  assert.equal(goal.doneWhen[0].source, 'results show in under a second');
   assert.equal(goal.doneWhen[0].proposed, undefined);
   assert.equal(goal.doneWhen[1].proposed, true);
   const bad = applyOps(goal, [{ op: 'add_row', section: 'doneWhen', text: 'y', source: 'words never written' }], ctx({ isOwnerWords: owner }));
   assert.match(bad.errors[0], /never wrote/);
   const ok = applyOps(goal, [{ op: 'update_row', id: 'D2', accepted: true }], ctx());
   assert.equal(ok.goal.doneWhen[1].proposed, undefined);
-  assert.match(summary(goal), /D2 \[to do\] \(proposed\) Identical bytes/);
+  assert.match(summary(goal), /D2 \[to do\] \(proposed\) Empty queries/);
 });
 
 test('a closed goal is never stale, and asks to be closed when all is done', () => {
@@ -397,4 +399,119 @@ test('running the named slash command ticks the step, and nothing else does', ()
   ({ goal } = applyOps(goal, [{ op: 'update_row', id: 'Y2', command: 'ship 42' }], ctx()));
   assert.equal(goal.yourSteps[1].command, '/ship 42');
   assert.equal(commandLine(''), '');
+});
+
+// ---------- syncing only when the tracker is behind ----------
+const msg = (...tools) => ({ role: 'assistant', text: '', toolUses: tools.map((tool) => ({ tool, input: {} })) });
+
+test('callsSinceUpdate lists the tool calls after the last tracker call', () => {
+  const messages = [msg('Edit'), msg('mcp__plunger__tracker'), { role: 'user', text: 'go on' }, msg('Read', 'Bash')];
+  assert.deepEqual(callsSinceUpdate(messages).map((c) => c.tool), ['Read', 'Bash']);
+  // With no tracker call yet, every call counts.
+  assert.deepEqual(callsSinceUpdate([msg('Edit'), msg('Read')]).map((c) => c.tool), ['Edit', 'Read']);
+  assert.deepEqual(callsSinceUpdate([]), []);
+});
+
+test('syncReason: a sync only when work happened since the last update, or the goal is stale', () => {
+  const g = sample();
+  // Nothing since the last update: no sync (a reload or a toggle alone never asks).
+  assert.equal(syncReason(g, [], T0), null);
+  // Reading only is no work.
+  assert.equal(syncReason(g, [{ tool: 'Read' }, { tool: 'Grep' }], T0), null);
+  // Edits, commands or a started session since the last update: behind.
+  assert.match(syncReason(g, [{ tool: 'Edit' }], T0), /work/);
+  assert.match(syncReason(g, [{ tool: 'mcp__ccd_session__start_session' }], T0), /work/);
+  // A session with no goal that did work: behind; one that did none: nothing to sync.
+  assert.match(syncReason(null, [{ tool: 'Bash' }], T0), /work/);
+  assert.equal(syncReason(null, [{ tool: 'Read' }], T0), null);
+  // A stale goal: behind, even with no new work.
+  assert.match(syncReason({ ...g, turnsWithoutUpdate: STALE_TURNS }, [], T0), /stale/);
+  // A closed goal is never synced for staleness.
+  assert.equal(syncReason({ ...g, closedAt: T0, turnsWithoutUpdate: STALE_TURNS }, [], T0), null);
+});
+
+// ---------- the tool result: only what changed ----------
+test('changes lists the rows and lines a call touched, and nothing else', () => {
+  const before = sample();
+  const { goal: after } = applyOps(before, [
+    { op: 'update_row', id: 'T1.1', status: 'done', evidence: 'read' },
+    { op: 'add_row', section: 'T2', text: 'T2 Hasher' },
+    { op: 'remove_row', id: 'Y1' },
+    { op: 'set', now: 'T1 done.' },
+  ], ctx());
+  const lines = changes(before, after);
+  assert.deepEqual(lines, [
+    'Now: T1 done.',
+    'T1.1 [done] Read the plan',
+    'T2.2 [to do] T2 Hasher',
+    'Y1 removed',
+  ]);
+  // No change, no lines.
+  assert.deepEqual(changes(before, before), []);
+  // A new track is named.
+  const { goal: tracked } = applyOps(before, [{ op: 'add_track', title: 'Close-out' }], ctx());
+  assert.deepEqual(changes(before, tracked), ['T3 Close-out (new track)']);
+});
+
+test('brief: one line with the goal, its count, and what waits on the owner', () => {
+  let g = sample();
+  assert.equal(brief(g), 'Goal g-' + g.id.slice(2) + ' "Search Feature": 0 of 6 done, 0 waiting on you.');
+  ({ goal: g } = applyOps(g, [{ op: 'update_row', id: 'Y1', status: 'waiting on you' }], ctx()));
+  assert.match(brief(g), /1 waiting on you\.$/);
+  // The hints the full summary carries stay: ready to close, closed, stale.
+  const all = applyOps(sample(), [
+    { op: 'update_row', id: 'D1', status: 'done', evidence: 'x' }, { op: 'update_row', id: 'D2', status: 'done', evidence: 'y' },
+  ], ctx()).goal;
+  assert.match(brief(all), /ask the owner whether to close the goal/);
+  assert.match(brief({ ...g, turnsWithoutUpdate: STALE_TURNS }), /Stale/);
+  assert.match(brief(null), /no goal yet/);
+});
+
+// ---------- the compact tracker that rides along with each prompt ----------
+test('compact: the goal line, the Now line, open rows only, and a done count per section', () => {
+  const { goal: g } = applyOps(sample(), [
+    { op: 'update_row', id: 'D1', status: 'done', evidence: 'x' },
+    { op: 'update_row', id: 'T1.1', status: 'done' },
+    { op: 'update_row', id: 'T1.2', status: 'done' },
+    { op: 'update_row', id: 'T2.1', status: 'doing' },
+    { op: 'update_row', id: 'Y1', status: 'waiting on you' },
+  ], ctx());
+  const text = compact(g);
+  assert.equal(text, [
+    `plunger tracker: goal ${g.id} "Search Feature" (3 of 6 done)`,
+    'Now: Design merged; T1 running.',
+    'Done when: 1 of 2 done',
+    '  D2 [to do] (proposed) Empty queries return nothing',
+    'T1 Plan: 2 of 2 done',
+    'T2 Tasks: 0 of 1 done',
+    '  T2.1 [doing] T1 Indexer',
+    'Your steps (owner): 0 of 1 done',
+    '  Y1 [waiting on you] Merge the docs PR',
+    `(The whole tracker: the tracker tool's show op.)`,
+  ].join('\n'));
+  // Done rows are never listed.
+  assert.doesNotMatch(text, /\[done\]/);
+});
+
+test('compact: a closed goal is one line', () => {
+  const g = { ...sample(), closedAt: T0 };
+  assert.equal(compact(g), `plunger tracker: goal ${g.id} "Search Feature" is closed. Reopen it with reopen_goal only if the owner asks.`);
+  assert.match(compact(null), /no goal yet/);
+});
+
+test('compact keeps the hints: ready to close, stale', () => {
+  const ready = applyOps(sample(), [
+    { op: 'update_row', id: 'D1', status: 'done', evidence: 'x' }, { op: 'update_row', id: 'D2', status: 'done', evidence: 'y' },
+  ], ctx()).goal;
+  assert.match(compact(ready), /ask the owner whether to close the goal/);
+  assert.match(compact({ ...sample(), turnsWithoutUpdate: STALE_TURNS }), /Stale/);
+});
+
+// ---------- no turn-end check for a closed goal ----------
+test('turnCheck passes for a closed goal: no update asked, no waiting row asked', () => {
+  const closed = { ...sample(), closedAt: T0 };
+  assert.equal(turnCheck(closed, { didWork: true, touchedTracker: false, asksOwner: false }), null);
+  assert.equal(turnCheck(closed, { didWork: false, touchedTracker: false, asksOwner: true }), null);
+  // An open goal is still checked.
+  assert.match(turnCheck(sample(), { didWork: true, touchedTracker: false, asksOwner: false }), /not updated/);
 });

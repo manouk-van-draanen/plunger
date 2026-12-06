@@ -1,6 +1,6 @@
 {
   "name": "plunger",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "A goal tracker beside the chat, kept current by the agent: done-when criteria, tracks of steps, and the steps that wait on you.",
   "license": "MIT",
   "types": "./types/index.d.ts"

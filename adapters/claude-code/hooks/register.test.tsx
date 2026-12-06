@@ -33,7 +33,9 @@ function engine(on: any, folders: string[] = [], section = '') {
   on('ui.panes', () => ({ value: [...panes].map(([id, title]) => ({ id, title })) }))
   on('session.start', (_: unknown, e: any) => ({ cwd: e.cwd }))
   on('session.id', () => ({ value: 'sess-1' }))
-  on('session.cwd', () => ({ value: 'C:/Git/demo' }))
+  on('session.cwd', () => ({ value: (store as any).cwd ?? 'C:/Git/demo' }))
+  // The session's messages: a test sets (store as any).messages.
+  on('session.messages', () => ({ value: (store as any).messages ?? [] }))
   on('clock.every', () => ({ value: undefined }))
   on('store.keys', () => ({ value: [...store.keys()] }))
   on('store.get', (_: unknown, e: any) => {
@@ -58,6 +60,7 @@ function engine(on: any, folders: string[] = [], section = '') {
   on('turn.complete', () => ({ text: '' }))
   on('command.run', () => ({ text: '' }))
   on('classic.Stop', () => ({}))
+  on('classic.UserPromptSubmit', () => ({}))
   return store
 }
 
@@ -79,35 +82,49 @@ const CREATE = {
   yourSteps: ['Try the demo'],
 }
 
-test('switches: on for a folder, session or all; plain off is off everywhere; off for one place wins under all', async ($, on) => {
+test('switches: on is everywhere, its word picks the view; plain off is off everywhere; off for one place wins', async ($, on) => {
   const store = engine(on)
   const sent: string[] = []
-  on('prompt.submit', (_: unknown, e: any) => {
-    sent.push(e.text)
+  on('prompt.submit', async (_: unknown, e: any) => {
+    // As in a session: the prompt shows only plunger's label; the instructions ride along as context.
+    const r: any = await $.classic.UserPromptSubmit({ hook_event_name: 'UserPromptSubmit', prompt: e.text } as any)
+    expect(e.text).toMatch(/^plunger: (sync the tracker|work on [A-Za-z0-9.]+)$/)
+    sent.push([e.text, ...(r?.additionalContext ?? [])].join(' | '))
     return { text: e.text }
   })
+  ;(store as any).messages = [{ role: 'assistant', text: '', toolUses: [{ tool: 'Edit', input: {} }] }]
   await start($)
   const sw = () => store.get('switches')?.value as any
+  const view = () => store.get('view')?.value
   const status = async () => (await $.command.run({ command: 'plunger', args: '' } as any)).text
+  const everywhere = { all: true, on: { folders: [], sessions: [], sections: [] }, off: { folders: [], sessions: [], sections: [] } }
   expect(await status()).toContain('off here')
+  // Plain on: on everywhere, every goal shown.
   await $.command.run({ command: 'plunger', args: 'on' } as any)
-  expect(sw().on.folders).toEqual(['C:/Git/demo'])
-  expect(await status()).toContain('switched on for this folder')
+  expect([sw(), view()]).toEqual([everywhere, 'all'])
+  expect(await status()).toContain('switched on everywhere, showing every open goal')
+  // On with a place: still on everywhere; the place picks what every pane shows.
+  expect((await $.command.run({ command: 'plunger', args: 'on folder' } as any)).text).toContain("on everywhere, showing each session's folder goals")
+  expect([sw(), view()]).toEqual([everywhere, 'folder'])
   await $.command.run({ command: 'plunger', args: 'on session' } as any)
-  await $.command.run({ command: 'plunger', args: 'on all' } as any)
+  expect(await status()).toContain("showing each session's own goal")
+  // The section view, in a session with no section: its folder's goals.
+  await $.command.run({ command: 'plunger', args: 'on section' } as any)
+  expect(view()).toBe('section')
+  expect(await status()).toContain("showing each session's folder goals")
   // Plain off: off everywhere, every switch cleared.
   expect((await $.command.run({ command: 'plunger', args: 'off' } as any)).text).toContain('off everywhere')
-  expect(sw()).toEqual({ all: false, on: { folders: [], sessions: [], sections: [] }, off: { folders: [], sessions: [], sections: [] } })
+  expect(sw()).toEqual({ ...everywhere, all: false })
   expect(await status()).toContain('off here')
-  // On for all, then off for this folder only: off here, still on for all.
-  await $.command.run({ command: 'plunger', args: 'on all' } as any)
+  // On everywhere, then off for this folder only: off here, still on everywhere.
+  await $.command.run({ command: 'plunger', args: 'on' } as any)
   await $.command.run({ command: 'plunger', args: 'off folder' } as any)
   expect(sw().all).toBe(true)
   expect(sw().off.folders).toEqual(['C:/Git/demo'])
   expect(await status()).toContain('switched off for this folder')
-  // On for this session beats the folder's off.
+  // On again clears that off.
   await $.command.run({ command: 'plunger', args: 'on session' } as any)
-  expect(await status()).toContain('switched on for this session')
+  expect(await status()).toContain('switched on everywhere')
   expect((await $.command.run({ command: 'plunger', args: 'off section' } as any)).text).toContain('no sidebar section')
   await new Promise((done) => setTimeout(done, 20))
   expect(sent.some((x) => x.includes('plunger sync'))).toBe(true)
@@ -261,22 +278,25 @@ test('a session with no goal is told the open goals of its section, to join one'
   const store = engine(on, ['C:/Git/demo'], 'Demo')
   const goal = (id: string, title: string, section: string, closedAt?: number) =>
     store.set('goal:' + id, { value: { id, title, section, folder: 'C:/Elsewhere', closedAt, updatedAt: 1, tracks: [], doneWhen: [], yourSteps: [] }, version: 1 })
-  goal('g-m3', 'M3 milestone', 'demo')
+  goal('g-search', 'Search milestone', 'demo')
   goal('g-other', 'Other work', 'OTHER')
   goal('g-old', 'Closed work', 'Demo', 5)
+  // The session already did work, so opening plunger asks for a sync.
+  ;(store as any).messages = [{ role: 'assistant', text: '', toolUses: [{ tool: 'Edit', input: {} }] }]
   const sent: string[] = []
-  on('prompt.submit', (_: unknown, e: any) => {
-    sent.push(e.text)
+  on('prompt.submit', async (_: unknown, e: any) => {
+    const r: any = await $.classic.UserPromptSubmit({ hook_event_name: 'UserPromptSubmit', prompt: e.text } as any)
+    sent.push([e.text, ...(r?.additionalContext ?? [])].join(' | '))
     return { text: e.text }
   })
   await start($)
   await new Promise((done) => setTimeout(done, 20))
-  expect(sent[0]).toContain('g-m3 "M3 milestone"')
+  expect(sent[0]).toContain('g-search "Search milestone"')
 
   await $.tool.call({ tool: 'Edit', file_path: 'C:/Git/demo/a.txt', old_string: 'a', new_string: 'b' } as any)
   const r = await $.classic.Stop({ hook_event_name: 'Stop', stop_hook_active: false, last_assistant_message: 'Edited a.txt.' } as any)
   expect(r.block).toContain('join_goal')
-  expect(r.block).toContain('g-m3 "M3 milestone"')
+  expect(r.block).toContain('g-search "Search milestone"')
   expect(r.block).not.toContain('g-other')
   expect(r.block).not.toContain('g-old')
 })
@@ -343,28 +363,52 @@ test('the title, progress and Show completed sit at the top, and nothing hijacks
   await ui.unmount()
 })
 
-test('a session with no goal syncs once when plunger opens in it', async ($, on) => {
+test('a sync is asked only when the tracker is behind: never for a reload or a toggle alone', async ($, on) => {
   const store = engine(on, ['C:/Git/demo'])
   const sent: string[] = []
-  on('prompt.submit', (_: unknown, e: any) => {
-    sent.push(e.text)
+  on('prompt.submit', async (_: unknown, e: any) => {
+    // As in a session: the prompt shows only plunger's label; the instructions ride along as context.
+    const r: any = await $.classic.UserPromptSubmit({ hook_event_name: 'UserPromptSubmit', prompt: e.text } as any)
+    expect(e.text).toMatch(/^plunger: (sync the tracker|work on [A-Za-z0-9.]+)$/)
+    sent.push([e.text, ...(r?.additionalContext ?? [])].join(' | '))
     return { text: e.text }
   })
+  const settle = () => new Promise((done) => setTimeout(done, 20))
+  const msgs = (store as any)
+  const call = (...tools: string[]) => ({ role: 'assistant', text: '', toolUses: tools.map((tool) => ({ tool, input: {} })) })
+  // Opened in a session that only read files: nothing to sync.
+  msgs.messages = [call('Read', 'Grep')]
   await start($)
-  await new Promise((done) => setTimeout(done, 20))
+  await settle()
+  expect(sent).toEqual([])
+  // The session did work with no tracker update since: /plunger asks for a sync, and says so.
+  msgs.messages = [call('Read'), call('Edit')]
+  expect((await $.command.run({ command: 'plunger', args: '' } as any)).text).toContain('syncs')
+  await settle()
   expect(sent.length).toBe(1)
-  expect(store.get('synced:sess-1')).toBeDefined()
-  // Opened again (a reload): not asked twice.
+  // The agent updated the tracker: a reload, /plunger and /plunger on ask nothing.
+  msgs.messages = [call('Edit'), call('mcp__plunger__tracker')]
   await start($)
-  await new Promise((done) => setTimeout(done, 20))
+  const status = (await $.command.run({ command: 'plunger', args: '' } as any)).text
+  expect(status).toContain('up to date')
+  await $.command.run({ command: 'plunger', args: 'on' } as any)
+  await settle()
   expect(sent.length).toBe(1)
+  // Work after that update: behind again.
+  msgs.messages = [call('mcp__plunger__tracker'), call('Bash')]
+  await $.command.run({ command: 'plunger', args: 'on' } as any)
+  await settle()
+  expect(sent.length).toBe(2)
 })
 
 test('a session that already has a goal is not synced when plunger opens', async ($, on) => {
   engine(on, ['C:/Git/demo'])
   const sent: string[] = []
-  on('prompt.submit', (_: unknown, e: any) => {
-    sent.push(e.text)
+  on('prompt.submit', async (_: unknown, e: any) => {
+    // As in a session: the prompt shows only plunger's label; the instructions ride along as context.
+    const r: any = await $.classic.UserPromptSubmit({ hook_event_name: 'UserPromptSubmit', prompt: e.text } as any)
+    expect(e.text).toMatch(/^plunger: (sync the tracker|work on [A-Za-z0-9.]+)$/)
+    sent.push([e.text, ...(r?.additionalContext ?? [])].join(' | '))
     return { text: e.text }
   })
   await start($)
@@ -615,8 +659,11 @@ test('▶ on an open row asks the agent to work on it here, or hands a row of an
   const store = engine(on)
   switchOn(store, 'folders', ['C:/Git/demo'])
   const sent: string[] = []
-  on('prompt.submit', (_: unknown, e: any) => {
-    sent.push(e.text)
+  on('prompt.submit', async (_: unknown, e: any) => {
+    // As in a session: the prompt shows only plunger's label; the instructions ride along as context.
+    const r: any = await $.classic.UserPromptSubmit({ hook_event_name: 'UserPromptSubmit', prompt: e.text } as any)
+    expect(e.text).toMatch(/^plunger: (sync the tracker|work on [A-Za-z0-9.]+)$/)
+    sent.push([e.text, ...(r?.additionalContext ?? [])].join(' | '))
     return { text: e.text }
   })
   await twoGoals($)
@@ -674,13 +721,11 @@ test('the ✓ and ▶ on a row each have a tooltip', async ($, on) => {
 test('a quote from the owner earlier in the session counts, even from before plunger loaded', async ($, on) => {
   const store = engine(on)
   switchOn(store, 'sessions', ['sess-1'])
-  on('session.messages', () => ({
-    value: [
-      { role: 'user', text: '<system-reminder>a hook said this</system-reminder>I want to install claude intent panel. help me.', toolUses: [] },
-      { role: 'assistant', text: 'Sure, the plan is X.', toolUses: [] },
-      { role: 'user', text: '', toolUses: [], toolResults: [{ text: 'tool output the owner never wrote' }] },
-    ] as any,
-  }))
+  ;(store as any).messages = [
+    { role: 'user', text: '<system-reminder>a hook said this</system-reminder>I want to install claude intent panel. help me.', toolUses: [] },
+    { role: 'assistant', text: 'Sure, the plan is X.', toolUses: [] },
+    { role: 'user', text: '', toolUses: [], toolResults: [{ text: 'tool output the owner never wrote' }] },
+  ]
   await start($)
   const out = JSON.stringify(await $.tool.call({ tool: 'mcp__plunger__tracker', ops: [{ op: 'create_goal', title: 'Trial', doneWhen: [
     { text: 'Installed', source: 'I want to install claude intent panel. help me.' },
@@ -752,29 +797,39 @@ test('switched on for a session, the pane is titled with the session name', asyn
   await ui.unmount()
 })
 
-test("plunger's sync prompt row is hidden in the chat; other messages are drawn as usual", async ($, on) => {
+test("no prompt plunger sends is ever drawn in the chat, on any surface or view; other messages are", async ($, on) => {
   engine(on)
   await start($)
-  const row = async (text: string, origin: any, isExpanded = false) => {
-    const ui = await $.ui.mount({ plugin: 'plunger', component: 'UserMessage', surface: 'desktop', props: { text, origin, isExpanded } } as any)
-    const top = (await ui.findAll({}))[0]
-    await ui.unmount()
-    return top
-  }
   const plugin = { kind: 'plugin', name: 'plunger', asUser: false }
-  // Hidden: an empty Box in place of the row.
-  const sync = await row('plunger sync: bring the plunger tracker up to date', plugin)
-  expect([sync.type, sync.children.length]).toEqual(['Box', 0])
-  // As the desktop app hands it: the app's frame line first, and every row reported expanded.
-  const framed = await row('The plunger plugin sent a message:\nplunger sync: bring', plugin, true)
-  expect(framed.type).toBe('Box')
-  // The engine's own row: the owner's words, plunger's other prompts, and the full transcript view.
-  expect((await row('plunger sync: typed by the owner', { kind: 'composer' })).type).toBe('engine')
-  expect((await row('Work on T1.1 with me', plugin)).type).toBe('engine')
-  // The terminal's ctrl+o view shows it in full.
-  const ui = await $.ui.mount({ plugin: 'plunger', component: 'UserMessage', surface: 'terminal', props: { text: 'plunger sync: bring', origin: plugin, isExpanded: true } } as any)
-  expect((await ui.findAll({}))[0].type).toBe('engine')
-  await ui.unmount()
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const row = async (text: string, origin: any, isExpanded = false) => {
+      const ui = await $.ui.mount({ plugin: 'plunger', component: 'UserMessage', surface, props: { text, origin, isExpanded } } as any)
+      const top = (await ui.findAll({}))[0]
+      await ui.unmount()
+      return top
+    }
+    const hidden = async (text: string, origin: any, isExpanded = false) => {
+      const top = await row(text, origin, isExpanded)
+      expect([surface, text, top.type, top.children.length]).toEqual([surface, text, 'Box', 0])
+    }
+    // Every prompt from plunger, collapsed or in full (the ctrl+o view; the desktop reports every row expanded).
+    for (const expanded of [false, true]) {
+      await hidden('plunger: sync the tracker', plugin, expanded)
+      await hidden('plunger: work on T1.2', plugin, expanded)
+      await hidden('The plunger plugin sent a message:\nplunger: sync the tracker', plugin, expanded)
+      await hidden('plunger sync: bring the plunger tracker up to date', plugin, expanded)
+      await hidden('anything else plunger sends', plugin, expanded)
+    }
+    // A stored row with no origin is known by its label, or an older version's opening words.
+    await hidden('plunger: work on Y2', { kind: 'unclassified' })
+    await hidden('plunger sync: bring the plunger tracker up to date', { kind: 'unclassified' })
+    await hidden('plunger: the owner wants to work on T1 "x"', { kind: 'unclassified' })
+    // The owner's own words, and other plugins' prompts, are drawn as usual.
+    expect((await row('plunger: sync the tracker', { kind: 'composer' })).type).toBe('engine')
+    expect((await row('plunger sync: typed by the owner', { kind: 'composer' })).type).toBe('engine')
+    expect((await row('plunger: sync the tracker', { kind: 'plugin', name: 'other' })).type).toBe('engine')
+    expect((await row('plunger is great', { kind: 'unclassified' })).type).toBe('engine')
+  }
 })
 
 test('/plunger off closes the pane, here and in a session that sees the switch go off', async ($, on) => {
@@ -807,4 +862,100 @@ test('a pane left open under an older version is retitled with the current versi
   panes.set('plunger-goal', 'Plunger (v0.1.0)')
   await start($)
   expect(panes.get('plunger-goal')).toBe(`Plunger (v${VERSION})`)
+})
+
+test('the tracker tool answers with what changed and one summary line; create, join and show give the whole tracker', async ($, on) => {
+  const store = engine(on)
+  switchOn(store, 'sessions', ['sess-1'])
+  await start($)
+  const run = async (ops: any[]) => JSON.stringify(await $.tool.call({ tool: 'mcp__plunger__tracker', ops } as any))
+  // create_goal: the whole tracker, so the agent sees every ID it made.
+  const made = await run([CREATE])
+  expect(made).toContain('Done when:')
+  const id = /goal (g-[a-z0-9]+)/.exec(made)![1]
+  // An update: the rows it touched and one line, not the whole tracker.
+  const out = await run([{ op: 'update_row', id: 'D1', status: 'waiting on you' }, { op: 'set', now: 'Waiting on review.' }])
+  expect(out).toContain('Now: Waiting on review.')
+  expect(out).toContain('D1 [waiting on you]')
+  expect(out).toContain(`Goal ${id}`)
+  expect(out).toContain('1 waiting on you')
+  expect(out).not.toContain('Done when:')
+  expect(out).not.toContain('D2 [')
+  // Errors still come back.
+  expect(await run([{ op: 'update_row', id: 'X9', status: 'done' }])).toContain('X9')
+  // show: the whole tracker on request.
+  expect(await run([{ op: 'show' }])).toContain('Done when:')
+  // join_goal: the whole tracker of the goal joined.
+  expect(await run([{ op: 'join_goal', goal: id }])).toContain('Done when:')
+})
+
+test('the tracker with each prompt lists open rows and done counts only; a closed goal is one line', async ($, on) => {
+  const store = engine(on)
+  switchOn(store, 'sessions', ['sess-1'])
+  await start($)
+  await $.tool.call({ tool: 'mcp__plunger__tracker', ops: [CREATE, { op: 'update_row', id: 'T1.1', status: 'done' }] } as any)
+  const context = async () => {
+    const r = await $.classic.UserPromptSubmit({ hook_event_name: 'UserPromptSubmit', prompt: 'next' } as any)
+    return ((r as any).additionalContext ?? []).join('\n') as string
+  }
+  const open = await context()
+  expect(open).toContain('T1 Build: 1 of 2 done')
+  expect(open).toContain('T1.2 [to do] Write code')
+  expect(open).not.toContain('T1.1')
+  await $.tool.call({ tool: 'mcp__plunger__tracker', ops: [{ op: 'close_goal' }] } as any)
+  const closed = await context()
+  expect(closed).toContain('is closed')
+  expect(closed.split('\n').length).toBe(1)
+})
+
+test('the turn-end check lets a turn pass when the goal is closed', async ($, on) => {
+  const store = engine(on)
+  switchOn(store, 'sessions', ['sess-1'])
+  await start($)
+  await $.tool.call({ tool: 'mcp__plunger__tracker', ops: [CREATE, { op: 'close_goal' }] } as any)
+  await $.classic.UserPromptSubmit({ hook_event_name: 'UserPromptSubmit', prompt: 'tidy up' } as any)
+  await $.tool.call({ tool: 'Edit', file_path: 'C:/Git/demo/a.txt', old_string: 'a', new_string: 'b' } as any)
+  const r = await $.classic.Stop({ hook_event_name: 'Stop', stop_hook_active: false, last_assistant_message: 'Edited a.txt. Shall I go on?' } as any)
+  expect((r as any).block).toBeUndefined()
+})
+
+test('every session in a section sees the same goals, closed ones too (folded, last); its own goal does not decide', async ($, on) => {
+  const store = engine(on, [], 'Demo')
+  switchOn(store, 'all')
+  store.set('view', { value: 'section', version: 1 })
+  const goal = (id: string, title: string, section: string, extra: any = {}) =>
+    store.set('goal:' + id, { value: { id, title, section, folder: 'C:/Git/demo', updatedAt: 2, tracks: [], doneWhen: [], yourSteps: [], ...extra }, version: 1 })
+  goal('g-open', 'Open work', 'Demo')
+  goal('g-shut', 'Finished work', 'Demo', { closedAt: 5 })
+  goal('g-else', 'Other section', 'OTHER')
+  // A child session with no goal of its own.
+  await start($)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const texts = (await ui.findAll({ type: 'Text' })).map((t: any) => t.text)
+  expect(texts).toContain('Open work')
+  expect(texts).toContain('Finished work (closed)')
+  expect(texts).not.toContain('Other section')
+  // Open goals first, closed ones last.
+  expect(texts.indexOf('Open work')).toBeLessThan(texts.indexOf('Finished work (closed)'))
+  await ui.unmount()
+})
+
+test('the folder view of a session in a worktree shows the goals of the repository it belongs to', async ($, on) => {
+  const store = engine(on)
+  switchOn(store, 'all')
+  store.set('view', { value: 'folder', version: 1 })
+  ;(store as any).cwd = 'C:/Git/demo/.claude/worktrees/wt-1'
+  const goal = (id: string, title: string, folder: string) =>
+    store.set('goal:' + id, { value: { id, title, section: '', folder, updatedAt: 2, tracks: [], doneWhen: [], yourSteps: [] }, version: 1 })
+  goal('g-repo', 'Repo goal', 'C:/Git/demo')
+  goal('g-wt', 'Other worktree goal', 'C:/Git/demo/.claude/worktrees/wt-2')
+  goal('g-far', 'Far goal', 'D:/elsewhere')
+  await start($)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const texts = (await ui.findAll({ type: 'Text' })).map((t: any) => t.text)
+  expect(texts[0]).toBe('demo')
+  expect(texts).toContain('Repo goal')
+  expect(texts).toContain('Other worktree goal')
+  expect(texts).not.toContain('Far goal')
+  await ui.unmount()
 })

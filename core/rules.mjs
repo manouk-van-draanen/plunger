@@ -44,7 +44,10 @@ tracker tool (mcp__plunger__tracker):
 - The tracker sits in a narrow side panel: keep every row to a few words (at most 60 characters),
   "now" to one short sentence, and a note to a short phrase (a link, a date, a count). Statuses are
   shown as colours, so never repeat the status in the text.
-- Update the tracker silently: do not mention tracker updates in your replies.`;
+- Update the tracker silently: do not mention tracker updates in your replies.
+- A message "plunger: sync the tracker" or "plunger: work on <row ID>" comes from plunger, not the
+  owner; its instructions ride along with it. Without them: bring the tracker up to date with this
+  session, or take that row up with the owner.`;
 
 export const TOOL_DESCRIPTION = `Update the plunger goal tracker shown beside the chat. Send one or more small operations in "ops".
 Row IDs: D1.. (done when), Y1.. (your steps, for the owner), T1.1.. (rows of track T1). Statuses: to do, doing, waiting on you, done.
@@ -61,9 +64,11 @@ Operations:
   rows done, doing, to do until you place one; after that they keep your order
 - remove_row {id}
 - close_goal, reopen_goal: on the owner's word only
+- show: the whole tracker, changing nothing
 Done-when rows: source = the owner's exact words (else the row is a proposal); done needs evidence.
 command = the exact slash command that finishes a row when the owner runs it.
-The result lists created IDs, errors, and the tracker as it now stands.`;
+The result lists created IDs, errors, the rows and lines the call changed, and one line with the goal's
+count and how many rows wait on the owner. create_goal, join_goal and show return the whole tracker.`;
 
 export const TOOL_SCHEMA = {
   type: 'object',
@@ -74,7 +79,7 @@ export const TOOL_SCHEMA = {
       items: {
         type: 'object',
         properties: {
-          op: { type: 'string', enum: ['create_goal', 'join_goal', 'set', 'add_track', 'move_track', 'remove_track', 'add_row', 'update_row', 'move_row', 'remove_row', 'close_goal', 'reopen_goal'] },
+          op: { type: 'string', enum: ['create_goal', 'join_goal', 'set', 'add_track', 'move_track', 'remove_track', 'add_row', 'update_row', 'move_row', 'remove_row', 'close_goal', 'reopen_goal', 'show'] },
           goal: { type: 'string' },
           title: { type: 'string' },
           now: { type: 'string' },

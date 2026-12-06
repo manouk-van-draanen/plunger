@@ -8,7 +8,7 @@ const opSchema = TOOL_SCHEMA.properties.ops.items.properties;
 
 test('every operation in the schema is known to the tracker or the mod', () => {
   for (const op of opSchema.op.enum) {
-    if (op === 'join_goal') continue; // handled by the mod, which knows the store
+    if (op === 'join_goal' || op === 'show') { assert.match(TOOL_DESCRIPTION, new RegExp(op)); continue; } // handled by the mod
     const { errors } = applyOps(null, [{ op, title: 'x' }], { now: 1, session: 's' });
     assert.ok(!errors.some((e) => /unknown op/.test(e)), op);
     assert.match(TOOL_DESCRIPTION, new RegExp(op));

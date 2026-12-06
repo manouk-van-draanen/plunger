@@ -38,4 +38,9 @@ export declare function commandLine(line: string): string
 export declare function commandDone(goal: Goal | null, line: string, ctx: Ctx): Goal | null
 export declare const STALE_MS: number
 export declare function summary(goal: Goal | null): string
+export declare function callsSinceUpdate(messages: { role?: string; toolUses?: { tool: string; input?: unknown }[] }[]): { tool: string; input?: unknown }[]
+export declare function syncReason(goal: Goal | null, callsSince: { tool: string }[], now?: number): string | null
+export declare function changes(before: Goal | null, after: Goal | null): string[]
+export declare function brief(goal: Goal | null): string
+export declare function compact(goal: Goal | null): string
 export declare function turnFacts(calls: { tool: string; input?: unknown }[], answer: string): TurnFacts
