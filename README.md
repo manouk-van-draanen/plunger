@@ -83,7 +83,8 @@ install plunger from it:
 ```
 
 Then switch it on with `/plunger on`. To install from a local copy instead, give the folder's
-path to `/plugin marketplace add`. To update later, run `/plugin marketplace update plunger`.
+path to `/plugin marketplace add`. To update later, run `/plugin marketplace update plunger`, then `/reload-plugins`.
+[CHANGELOG.md](CHANGELOG.md) lists what changed in each version.
 
 ## Use
 
@@ -121,7 +122,7 @@ claude plugin test adapters/claude-code
 All logic is in `core/` (plain, dependency-free JavaScript with Node tests). `node core/build.mjs`
 copies it into the plugin, together with the version from `adapters/claude-code/.claude-plugin/plugin.json`
 that the pane's tab shows; a test fails when a copy is out of date. To release a new version, change
-it in `plugin.json` and run `node core/build.mjs`. The plugin itself is
+it in `plugin.json`, add its entry at the top of `CHANGELOG.md`, and run `node core/build.mjs`. The plugin itself is
 `adapters/claude-code/hooks/register.tsx`, a Claude Code hooks module ("mod").
 
 See `docs/design.md` for the design and the decisions behind it.
