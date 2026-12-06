@@ -2,7 +2,15 @@
 
 What changed in each version of Plunger. With auto-update on (see the README), new versions
 arrive by themselves; otherwise run `/plugin marketplace update plunger`, then `/reload-plugins`.
-The pane's tab shows the version you have, for example "Plunger (v1.2.0)".
+The pane's tab shows the version you have, for example "Plunger (v1.2.1)".
+
+## 1.2.1 (2026-12-06)
+
+### Changed
+
+- Plunger writes its name with a capital P in its messages, and calls you "the user" in what it tells
+  the agent.
+- The README and the design describe Plunger for new users.
 
 ## 1.2.0 (2026-12-06)
 
