@@ -1,7 +1,7 @@
 {
   "name": "plunger",
   "description": "Marketplace for plunger, a goal tracker beside the chat.",
-  "owner": { "name": "plunger" },
+  "owner": { "name": "Plunger" },
   "plugins": [
     {
       "name": "plunger",

@@ -5,7 +5,7 @@
 See where every goal stands across your Claude Code sessions, without reading a single transcript.
 
 You run five sessions at once. One waits on your review, one finished an hour ago, one went off
-in a direction you never asked for. plunger puts a goal tracker in a pane beside each chat, and
+in a direction you never asked for. Plunger puts a goal tracker in a pane beside each chat, and
 the agent keeps it current while it works. You glance at the pane and know what to do next.
 
 **What's new:** each [release](https://github.com/manouk-van-draanen/plunger/releases) has its
@@ -35,10 +35,10 @@ open ones first, finished ones folded below. A session in a worktree counts as i
 
 ## Light on tokens
 
-plunger calls no model of its own. The agent updates the tracker through one small tool that
+Plunger calls no model of its own. The agent updates the tracker through one small tool that
 answers with what changed and one summary line. A compact copy of the tracker (open rows and a
 done count per section) travels with each of your messages, and stays small as the goal grows.
-plunger asks the agent to catch up once work has gone untracked, and keeps those prompts out of
+Plunger asks the agent to catch up once work has gone untracked, and keeps those prompts out of
 your chat.
 
 ## Install
@@ -57,12 +57,12 @@ You need Claude Code in the Claude desktop app, which draws the pane. In a sessi
 Claude Code leaves auto-update off for marketplaces other than its own. Turn it on once:
 
 1. Run `/plugin`.
-2. Open the **Marketplaces** tab and select **plunger**.
+2. Open the **Marketplaces** tab and select **Plunger**.
 3. Turn **auto-update** on.
 
 Claude Code then checks for a new version within ten minutes of your first message in a session.
 New sessions start on the new version. A session still running older code says so at the top of
-its pane ("plunger 1.3.0 is installed: run /reload-plugins"). When a release changes how trackers
+its pane ("Plunger 1.3.0 is installed: run /reload-plugins"). When a release changes how trackers
 work, each session with a goal brings its tracker up to date once, by itself.
 
 Without auto-update, run `/plugin marketplace update plunger`, then `/reload-plugins`.
@@ -71,11 +71,11 @@ Without auto-update, run `/plugin marketplace update plunger`, then `/reload-plu
 
 | Command | What it does |
 | --- | --- |
-| `/plunger on` | Switches plunger on in every session; each pane shows every open goal. |
+| `/plunger on` | Switches Plunger on in every session; each pane shows every open goal. |
 | `/plunger on session` | On everywhere; each pane shows its own session's goal. |
 | `/plunger on folder` | On everywhere; each pane shows the goals of its folder and the folders under it. |
 | `/plunger on section` | On everywhere; each pane shows the goals of its sidebar section (or its folder, outside any section). |
-| `/plunger off` | Switches plunger off everywhere and closes every pane. Your goals stay. |
+| `/plunger off` | Switches Plunger off everywhere and closes every pane. Your goals stay. |
 | `/plunger off folder` (or `session`, `section`) | Switches it off there alone, until the next `/plunger on`. |
 | `/plunger` | Tells you what the pane shows and the current goal, and syncs the tracker if it fell behind. |
 
@@ -104,7 +104,7 @@ Tell the agent to close the goal once the work is done.
    ("T2.3 Write the parser") starts and finishes that row too.
 3. The agent passes the goal ID to every session it starts.
 4. At the end of a turn that did work without a tracker update, or asked you something with no row
-   waiting on you, plunger asks the agent once to fix that. It skips goals you closed.
+   waiting on you, Plunger asks the agent once to fix that. It skips goals you closed.
 5. The agent's task list cannot stay "doing" past the end of a turn.
 
 ## Develop

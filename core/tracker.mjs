@@ -1,4 +1,4 @@
-// plunger tracker logic. Dependency-free and side-effect free; the Claude Code mod calls these.
+// Plunger tracker logic. Dependency-free and side-effect free; the Claude Code mod calls these.
 
 export const STATUSES = ['to do', 'doing', 'waiting on you', 'done'];
 export const STALE_TURNS = 3;
@@ -25,7 +25,7 @@ function row(id, text, status = 'to do', note, extra = {}) {
   return r;
 }
 
-/** A slash command as plunger compares it: one leading slash, single spaces, name in lower case. */
+/** A slash command as Plunger compares it: one leading slash, single spaces, name in lower case. */
 export function commandLine(line) {
   const parts = String(line ?? '').trim().replace(/^\/+/, '').split(/\s+/).filter(Boolean);
   if (!parts.length) return '';
@@ -33,7 +33,7 @@ export function commandLine(line) {
 }
 
 /**
- * The owner ran a slash command: every open row in an open goal that names exactly that command
+ * The user ran a slash command: every open row in an open goal that names exactly that command
  * as what finishes it is done. Returns the goal unchanged (same object) when nothing matched.
  */
 export function commandDone(goal, line, ctx) {
@@ -55,21 +55,21 @@ export function commandDone(goal, line, ctx) {
   return g;
 }
 
-/** A Done-when row may only be done with evidence: a test, a command, a link, or the owner's yes. */
+/** A Done-when row may only be done with evidence: a test, a command, a link, or the user's yes. */
 function needsEvidence(id, status, evidence) {
   if (status === 'done' && /^D\d+$/i.test(id) && !evidence) {
-    throw new Error(`${id} is a Done-when row: marking it done needs evidence (a test or command that passed, a PR link, or the owner's yes)`);
+    throw new Error(`${id} is a Done-when row: marking it done needs evidence (a test or command that passed, a PR link, or the user's yes)`);
   }
 }
 
 /**
- * The owner's words behind a Done-when row. With ctx.isOwnerWords, a source must really be
- * something the owner wrote; a row without one is the agent's proposal until the owner accepts it.
+ * The user's words behind a Done-when row. With ctx.isUserWords, a source must really be
+ * something the user wrote; a row without one is the agent's proposal until the user accepts it.
  */
 function sourceExtra(source, ctx) {
   if (!source) return { proposed: true };
-  if (ctx && ctx.isOwnerWords && !ctx.isOwnerWords(source)) {
-    throw new Error(`the owner never wrote "${clean(source, 60)}": quote their words exactly, or leave source out to propose the row`);
+  if (ctx && ctx.isUserWords && !ctx.isUserWords(source)) {
+    throw new Error(`the user never wrote "${clean(source, 60)}": quote their words exactly, or leave source out to propose the row`);
   }
   return { source };
 }
@@ -401,23 +401,23 @@ export function joinHint(goals) {
 
 /**
  * Decide whether to ask the agent, once, to update the tracker at the end of a turn.
- * turn: { didWork, touchedTracker, asksOwner }. Returns a reason string, or null.
+ * turn: { didWork, touchedTracker, asksUser }. Returns a reason string, or null.
  */
 export function turnCheck(goal, turn, nearby = []) {
-  // A closed goal is the owner's finished business: never block a turn to edit it.
+  // A closed goal is the user's finished business: never block a turn to edit it.
   if (goal && goal.closedAt) return null;
   if (!goal) {
     return turn.didWork
-      ? 'plunger: this session has no goal in its tracker. ' + joinHint(nearby) +
+      ? 'Plunger: this session has no goal in its tracker. ' + joinHint(nearby) +
         'Call the tracker tool with create_goal (title, doneWhen, tracks, yourSteps), or join the goal this work belongs to. Then end your turn; do not repeat your reply.'
       : null;
   }
   if (turn.didWork && !turn.touchedTracker) {
-    return 'plunger: this turn did work but the tracker was not updated. Update it now with the tracker tool (row statuses, the Now line, new rows). Then end your turn; do not repeat your reply.';
+    return 'Plunger: this turn did work but the tracker was not updated. Update it now with the tracker tool (row statuses, the Now line, new rows). Then end your turn; do not repeat your reply.';
   }
   const waiting = [...goal.doneWhen, ...goal.yourSteps, ...goal.tracks.flatMap((t) => t.rows)].some((r) => r.status === 'waiting on you');
-  if (turn.asksOwner && !waiting) {
-    return 'plunger: your reply asks the owner for something, but no tracker row is "waiting on you". Add or update that row with the tracker tool. Then end your turn; do not repeat your reply.';
+  if (turn.asksUser && !waiting) {
+    return 'Plunger: your reply asks the user for something, but no tracker row is "waiting on you". Add or update that row with the tracker tool. Then end your turn; do not repeat your reply.';
   }
   return null;
 }
@@ -438,14 +438,14 @@ export function isStale(goal, now = Date.now()) {
   return openRows(goal) && now - (goal.updatedAt || now) > STALE_MS;
 }
 
-/** Every Done-when row is done, and the goal is still open: time to ask the owner to close it. */
+/** Every Done-when row is done, and the goal is still open: time to ask the user to close it. */
 export const readyToClose = (goal) => !!goal && !goal.closedAt && goal.doneWhen.length > 0 && goal.doneWhen.every((r) => r.status === 'done');
 
 function rowLines(rows, indent) {
   const open = rows.filter((r) => r.status !== 'done');
   const done = rows.filter((r) => r.status === 'done');
   const shown = done.length > SUMMARY_DONE_LIMIT ? open : rows;
-  const lines = shown.map((r) => `${indent}${r.id} [${r.status}]${r.proposed ? ' (proposed)' : ''} ${r.text}${r.note ? ` (${r.note.slice(0, 80)})` : ''}${r.command ? ` [done when the owner runs ${r.command}]` : ''}`);
+  const lines = shown.map((r) => `${indent}${r.id} [${r.status}]${r.proposed ? ' (proposed)' : ''} ${r.text}${r.note ? ` (${r.note.slice(0, 80)})` : ''}${r.command ? ` [done when the user runs ${r.command}]` : ''}`);
   if (done.length > SUMMARY_DONE_LIMIT) lines.unshift(`${indent}(${done.length} done rows not listed)`);
   return lines;
 }
@@ -453,17 +453,17 @@ function rowLines(rows, indent) {
 /** Compact text of the tracker for the agent's system prompt. */
 export function summary(goal) {
   if (!goal) {
-    return 'plunger tracker: no goal yet. When the owner gives you a task with an end goal, call the tracker tool with create_goal, or join an existing goal by its ID if you were given one.';
+    return 'Plunger tracker: no goal yet. When the user gives you a task with an end goal, call the tracker tool with create_goal, or join an existing goal by its ID if you were given one.';
   }
   const lines = [
-    `plunger tracker: goal ${goal.id} "${goal.title}"`,
+    `Plunger tracker: goal ${goal.id} "${goal.title}"`,
     `Now: ${goal.now || '(not set)'}`,
     'Done when:', ...rowLines(goal.doneWhen, '  '),
     ...goal.tracks.flatMap((t) => [`${t.id} ${t.title}:`, ...rowLines(t.rows, '  ')]),
-    'Your steps (owner):', ...rowLines(goal.yourSteps, '  '),
+    'Your steps (user):', ...rowLines(goal.yourSteps, '  '),
   ];
-  if (goal.closedAt) lines.push('(Closed by the owner. Reopen it with reopen_goal only if the owner asks.)');
-  else if (readyToClose(goal)) lines.push('(Every Done-when row is done: ask the owner whether to close the goal.)');
+  if (goal.closedAt) lines.push('(Closed by the user. Reopen it with reopen_goal only if the user asks.)');
+  else if (readyToClose(goal)) lines.push('(Every Done-when row is done: ask the user whether to close the goal.)');
   if (isStale(goal)) lines.push('(Stale: no tracker update for a while.)');
   return lines.join('\n');
 }
@@ -524,42 +524,42 @@ export function changes(before, after) {
  */
 export function compact(goal) {
   if (!goal) return summary(goal);
-  if (goal.closedAt) return `plunger tracker: goal ${goal.id} "${goal.title}" is closed. Reopen it with reopen_goal only if the owner asks.`;
+  if (goal.closedAt) return `Plunger tracker: goal ${goal.id} "${goal.title}" is closed. Reopen it with reopen_goal only if the user asks.`;
   const all = allRows(goal);
   const section = (name, rows) => {
     const done = rows.filter((r) => r.status === 'done').length;
     const head = rows.length ? `${name}: ${done} of ${rows.length} done` : `${name}: none`;
-    return [head, ...rows.filter((r) => r.status !== 'done').map((r) => `  ${rowLine(r)}${r.command ? ` [done when the owner runs ${r.command}]` : ''}`)];
+    return [head, ...rows.filter((r) => r.status !== 'done').map((r) => `  ${rowLine(r)}${r.command ? ` [done when the user runs ${r.command}]` : ''}`)];
   };
   const lines = [
-    `plunger tracker: goal ${goal.id} "${goal.title}" (${all.filter((r) => r.status === 'done').length} of ${all.length} done)`,
+    `Plunger tracker: goal ${goal.id} "${goal.title}" (${all.filter((r) => r.status === 'done').length} of ${all.length} done)`,
     `Now: ${goal.now || '(not set)'}`,
     ...section('Done when', goal.doneWhen),
     ...goal.tracks.flatMap((t) => section(`${t.id} ${t.title}`, t.rows)),
-    ...section('Your steps (owner)', goal.yourSteps),
+    ...section('Your steps (user)', goal.yourSteps),
   ];
-  if (readyToClose(goal)) lines.push('(Every Done-when row is done: ask the owner whether to close the goal.)');
+  if (readyToClose(goal)) lines.push('(Every Done-when row is done: ask the user whether to close the goal.)');
   if (isStale(goal)) lines.push('(Stale: no tracker update for a while.)');
   lines.push("(The whole tracker: the tracker tool's show op.)");
   return lines.join('\n');
 }
 
-/** One line: the goal, how many rows are done, how many wait on the owner; plus the hints summary gives. */
+/** One line: the goal, how many rows are done, how many wait on the user; plus the hints summary gives. */
 export function brief(goal) {
   if (!goal) return summary(goal);
   const rows = allRows(goal);
   const done = rows.filter((r) => r.status === 'done').length;
   const waiting = rows.filter((r) => r.status === 'waiting on you').length;
   const lines = [`Goal ${goal.id} "${goal.title}": ${done} of ${rows.length} done, ${waiting} waiting on you.`];
-  if (goal.closedAt) lines.push('(Closed by the owner. Reopen it with reopen_goal only if the owner asks.)');
-  else if (readyToClose(goal)) lines.push('(Every Done-when row is done: ask the owner whether to close the goal.)');
+  if (goal.closedAt) lines.push('(Closed by the user. Reopen it with reopen_goal only if the user asks.)');
+  else if (readyToClose(goal)) lines.push('(Every Done-when row is done: ask the user whether to close the goal.)');
   if (isStale(goal)) lines.push('(Stale: no tracker update for a while.)');
   return lines.join('\n');
 }
 
 /**
  * Facts about a finished turn, from its tool calls ([{ tool, input? }]) and the final reply text.
- * Returns { didWork, touchedTracker, asksOwner }.
+ * Returns { didWork, touchedTracker, asksUser }.
  */
 export function turnFacts(calls, answer) {
   const names = calls.map((c) => c.tool);
@@ -570,7 +570,7 @@ export function turnFacts(calls, answer) {
   const paragraphs = String(answer || '').trim().split(/\n\s*\n/);
   const last = paragraphs[paragraphs.length - 1] || '';
   const replyAsk = /\?\s*$/.test(last.trim());
-  return { didWork, touchedTracker, asksOwner: boxAsk || askTool || replyAsk };
+  return { didWork, touchedTracker, asksUser: boxAsk || askTool || replyAsk };
 }
 
 // ---------- updates ----------
@@ -581,7 +581,7 @@ export function turnFacts(calls, answer) {
  * brought in line. A session that last ran an older version syncs once when it runs this one.
  */
 export const RESYNC_FROM = '1.1.0';
-/** What a session plunger knew before it kept versions (before 1.2.0) counts as having run. */
+/** What a session Plunger knew before it kept versions (before 1.2.0) counts as having run. */
 export const RESYNC_UNKNOWN = '1.1.0';
 
 /** -1, 0 or 1 as version a is older than, the same as, or newer than version b. */
@@ -595,15 +595,15 @@ export function compareVersions(a, b) {
   return 0;
 }
 
-/** The pane's note when another session already ran a newer plunger than this one runs. */
+/** The pane's note when another session already ran a newer Plunger than this one runs. */
 export function updateNotice(latest, running) {
   if (!latest || compareVersions(latest, running) <= 0) return null;
-  return `plunger ${latest} is installed: run /reload-plugins`;
+  return `Plunger ${latest} is installed: run /reload-plugins`;
 }
 
 /**
  * Whether a session syncs once after an update: it last ran a version before RESYNC_FROM (or
- * plunger knew it before versions were kept), and the running version has reached the mark.
+ * Plunger knew it before versions were kept), and the running version has reached the mark.
  */
 export function needsResync(lastRan, resyncFrom, running, seenBefore) {
   if (compareVersions(running, resyncFrom) < 0) return false;

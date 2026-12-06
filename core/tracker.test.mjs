@@ -125,12 +125,12 @@ test('a task-list step that starts with a row ID moves that row as the step star
   assert.equal(g.doneWhen[0].status, 'to do');
 });
 
-test('create_goal with a quote the owner never wrote still makes the goal, keeping that row as a proposal', () => {
+test('create_goal with a quote the user never wrote still makes the goal, keeping that row as a proposal', () => {
   const r = applyOps(null, [{
     op: 'create_goal', title: 'X',
     doneWhen: [{ text: 'A', source: 'not their words' }, { text: 'B', source: 'their words' }],
     tracks: [{ title: 'Build', rows: ['b1'] }],
-  }], ctx({ isOwnerWords: (s) => s === 'their words' }));
+  }], ctx({ isUserWords: (s) => s === 'their words' }));
   assert.match(r.goal.id, /^g-/);
   assert.deepEqual(r.created, [r.goal.id]);
   assert.equal(r.goal.doneWhen[0].proposed, true);
@@ -217,7 +217,7 @@ test('mirrorTasks with an empty list removes the track', () => {
 });
 
 // ---------- turn-end check ----------
-const turn = (o = {}) => ({ didWork: true, touchedTracker: false, asksOwner: false, ...o });
+const turn = (o = {}) => ({ didWork: true, touchedTracker: false, asksUser: false, ...o });
 
 test('no block for a turn without work', () => {
   assert.equal(turnCheck(sample(), turn({ didWork: false })), null);
@@ -243,14 +243,14 @@ test('without a goal, names the open goals nearby to join', () => {
   assert.equal(joinHint([]), '');
 });
 
-test('blocks when the owner is asked something but nothing waits on them', () => {
-  assert.match(turnCheck(sample(), turn({ touchedTracker: true, asksOwner: true })), /waiting on you/);
+test('blocks when the user is asked something but nothing waits on them', () => {
+  assert.match(turnCheck(sample(), turn({ touchedTracker: true, asksUser: true })), /waiting on you/);
   const { goal } = applyOps(sample(), [{ op: 'update_row', id: 'Y1', status: 'waiting on you' }], ctx());
-  assert.equal(turnCheck(goal, turn({ touchedTracker: true, asksOwner: true })), null);
+  assert.equal(turnCheck(goal, turn({ touchedTracker: true, asksUser: true })), null);
 });
 
 test('a question without a goal and without work passes', () => {
-  assert.equal(turnCheck(null, turn({ didWork: false, asksOwner: true })), null);
+  assert.equal(turnCheck(null, turn({ didWork: false, asksUser: true })), null);
 });
 
 // ---------- staleness ----------
@@ -309,12 +309,12 @@ test('a call to the tracker tool counts as touching it', () => {
   assert.equal(f.touchedTracker, true);
 });
 
-test('a question to the owner is seen in the reply, the question box or AskUserQuestion', () => {
-  assert.equal(turnFacts([], 'Done.\n\nShall I commit?').asksOwner, true);
-  assert.equal(turnFacts([], 'Is it done? Yes, all tests pass.').asksOwner, false);
-  assert.equal(turnFacts([{ tool: 'mcp__ccd_turn__wrap_up', input: { recap: 'x', ask: 'Commit now?' } }], 'ok').asksOwner, true);
-  assert.equal(turnFacts([{ tool: 'mcp__ccd_turn__wrap_up', input: { recap: 'x' } }], 'ok').asksOwner, false);
-  assert.equal(turnFacts([{ tool: 'AskUserQuestion' }], 'ok').asksOwner, true);
+test('a question to the user is seen in the reply, the question box or AskUserQuestion', () => {
+  assert.equal(turnFacts([], 'Done.\n\nShall I commit?').asksUser, true);
+  assert.equal(turnFacts([], 'Is it done? Yes, all tests pass.').asksUser, false);
+  assert.equal(turnFacts([{ tool: 'mcp__ccd_turn__wrap_up', input: { recap: 'x', ask: 'Commit now?' } }], 'ok').asksUser, true);
+  assert.equal(turnFacts([{ tool: 'mcp__ccd_turn__wrap_up', input: { recap: 'x' } }], 'ok').asksUser, false);
+  assert.equal(turnFacts([{ tool: 'AskUserQuestion' }], 'ok').asksUser, true);
 });
 
 test('summary keeps rows in their tracker order', () => {
@@ -335,7 +335,7 @@ test('rows, notes and the Now line are cut to fit a narrow panel', () => {
   assert.ok(goal.now.length <= 160);
 });
 
-// ---------- evidence, the owner's words, closing ----------
+// ---------- evidence, the user's words, closing ----------
 test('a Done-when row is only marked done with evidence', () => {
   const g = sample();
   let r = applyOps(g, [{ op: 'update_row', id: 'D1', status: 'done' }], ctx());
@@ -349,17 +349,17 @@ test('a Done-when row is only marked done with evidence', () => {
   assert.deepEqual(r.errors, []);
 });
 
-test('Done-when rows carry the owner\'s words; the rest are proposals until accepted', () => {
-  const owner = (s) => 'make results show in under a second please'.includes(s);
+test('Done-when rows carry the user\'s words; the rest are proposals until accepted', () => {
+  const user = (s) => 'make results show in under a second please'.includes(s);
   const { goal, errors } = applyOps(null, [{
     op: 'create_goal', title: 'x',
     doneWhen: [{ text: 'Results show fast', source: 'results show in under a second' }, 'Empty queries'],
-  }], ctx({ isOwnerWords: owner }));
+  }], ctx({ isUserWords: user }));
   assert.deepEqual(errors, []);
   assert.equal(goal.doneWhen[0].source, 'results show in under a second');
   assert.equal(goal.doneWhen[0].proposed, undefined);
   assert.equal(goal.doneWhen[1].proposed, true);
-  const bad = applyOps(goal, [{ op: 'add_row', section: 'doneWhen', text: 'y', source: 'words never written' }], ctx({ isOwnerWords: owner }));
+  const bad = applyOps(goal, [{ op: 'add_row', section: 'doneWhen', text: 'y', source: 'words never written' }], ctx({ isUserWords: user }));
   assert.match(bad.errors[0], /never wrote/);
   const ok = applyOps(goal, [{ op: 'update_row', id: 'D2', accepted: true }], ctx());
   assert.equal(ok.goal.doneWhen[1].proposed, undefined);
@@ -370,7 +370,7 @@ test('a closed goal is never stale, and asks to be closed when all is done', () 
   let g = sample();
   for (const id of ['D1', 'D2']) g = applyOps(g, [{ op: 'update_row', id, status: 'done', evidence: 'seen' }], ctx()).goal;
   assert.equal(readyToClose(g), true);
-  assert.match(summary(g), /ask the owner whether to close/);
+  assert.match(summary(g), /ask the user whether to close/);
   g = applyOps(g, [{ op: 'close_goal' }], ctx()).goal;
   assert.ok(g.closedAt > 0);
   assert.equal(readyToClose(g), false);
@@ -383,14 +383,14 @@ test('a goal with open rows goes stale after a day without an update', () => {
   assert.equal(isStale(g, T0 + STALE_MS + 1), true);
 });
 
-// ---------- steps the owner finishes with a slash command ----------
+// ---------- steps the user finishes with a slash command ----------
 test('running the named slash command ticks the step, and nothing else does', () => {
   let { goal } = applyOps(null, [{
     op: 'create_goal', title: 'x',
     yourSteps: [{ text: 'Uninstall the trial plugin', command: '/plugin uninstall trial@market' }, 'Merge the PR'],
   }], ctx());
   assert.equal(goal.yourSteps[0].command, '/plugin uninstall trial@market');
-  assert.match(summary(goal), /done when the owner runs \/plugin uninstall trial@market/);
+  assert.match(summary(goal), /done when the user runs \/plugin uninstall trial@market/);
   assert.equal(commandDone(goal, '/plugin uninstall other@market', ctx()), goal);
   assert.equal(commandDone(goal, '/plugin list', ctx()), goal);
   const after = commandDone(goal, '  /Plugin   uninstall trial@market ', ctx({ now: T0 + 1 }));
@@ -454,7 +454,7 @@ test('changes lists the rows and lines a call touched, and nothing else', () => 
   assert.deepEqual(changes(before, tracked), ['T3 Close-out (new track)']);
 });
 
-test('brief: one line with the goal, its count, and what waits on the owner', () => {
+test('brief: one line with the goal, its count, and what waits on the user', () => {
   let g = sample();
   assert.equal(brief(g), 'Goal g-' + g.id.slice(2) + ' "Search Feature": 0 of 6 done, 0 waiting on you.');
   ({ goal: g } = applyOps(g, [{ op: 'update_row', id: 'Y1', status: 'waiting on you' }], ctx()));
@@ -463,7 +463,7 @@ test('brief: one line with the goal, its count, and what waits on the owner', ()
   const all = applyOps(sample(), [
     { op: 'update_row', id: 'D1', status: 'done', evidence: 'x' }, { op: 'update_row', id: 'D2', status: 'done', evidence: 'y' },
   ], ctx()).goal;
-  assert.match(brief(all), /ask the owner whether to close the goal/);
+  assert.match(brief(all), /ask the user whether to close the goal/);
   assert.match(brief({ ...g, turnsWithoutUpdate: STALE_TURNS }), /Stale/);
   assert.match(brief(null), /no goal yet/);
 });
@@ -479,14 +479,14 @@ test('compact: the goal line, the Now line, open rows only, and a done count per
   ], ctx());
   const text = compact(g);
   assert.equal(text, [
-    `plunger tracker: goal ${g.id} "Search Feature" (3 of 6 done)`,
+    `Plunger tracker: goal ${g.id} "Search Feature" (3 of 6 done)`,
     'Now: Design merged; T1 running.',
     'Done when: 1 of 2 done',
     '  D2 [to do] (proposed) Empty queries return nothing',
     'T1 Plan: 2 of 2 done',
     'T2 Tasks: 0 of 1 done',
     '  T2.1 [doing] T1 Indexer',
-    'Your steps (owner): 0 of 1 done',
+    'Your steps (user): 0 of 1 done',
     '  Y1 [waiting on you] Merge the docs PR',
     `(The whole tracker: the tracker tool's show op.)`,
   ].join('\n'));
@@ -496,7 +496,7 @@ test('compact: the goal line, the Now line, open rows only, and a done count per
 
 test('compact: a closed goal is one line', () => {
   const g = { ...sample(), closedAt: T0 };
-  assert.equal(compact(g), `plunger tracker: goal ${g.id} "Search Feature" is closed. Reopen it with reopen_goal only if the owner asks.`);
+  assert.equal(compact(g), `Plunger tracker: goal ${g.id} "Search Feature" is closed. Reopen it with reopen_goal only if the user asks.`);
   assert.match(compact(null), /no goal yet/);
 });
 
@@ -504,17 +504,17 @@ test('compact keeps the hints: ready to close, stale', () => {
   const ready = applyOps(sample(), [
     { op: 'update_row', id: 'D1', status: 'done', evidence: 'x' }, { op: 'update_row', id: 'D2', status: 'done', evidence: 'y' },
   ], ctx()).goal;
-  assert.match(compact(ready), /ask the owner whether to close the goal/);
+  assert.match(compact(ready), /ask the user whether to close the goal/);
   assert.match(compact({ ...sample(), turnsWithoutUpdate: STALE_TURNS }), /Stale/);
 });
 
 // ---------- no turn-end check for a closed goal ----------
 test('turnCheck passes for a closed goal: no update asked, no waiting row asked', () => {
   const closed = { ...sample(), closedAt: T0 };
-  assert.equal(turnCheck(closed, { didWork: true, touchedTracker: false, asksOwner: false }), null);
-  assert.equal(turnCheck(closed, { didWork: false, touchedTracker: false, asksOwner: true }), null);
+  assert.equal(turnCheck(closed, { didWork: true, touchedTracker: false, asksUser: false }), null);
+  assert.equal(turnCheck(closed, { didWork: false, touchedTracker: false, asksUser: true }), null);
   // An open goal is still checked.
-  assert.match(turnCheck(sample(), { didWork: true, touchedTracker: false, asksOwner: false }), /not updated/);
+  assert.match(turnCheck(sample(), { didWork: true, touchedTracker: false, asksUser: false }), /not updated/);
 });
 
 // ---------- updates: who runs an older version, and who must sync after one ----------
@@ -529,11 +529,11 @@ test('updateNotice: a session running older code than another session ran is tol
   assert.equal(updateNotice(undefined, '1.2.0'), null);
   assert.equal(updateNotice('1.2.0', '1.2.0'), null);
   assert.equal(updateNotice('1.1.0', '1.2.0'), null);
-  assert.equal(updateNotice('1.3.0', '1.2.0'), 'plunger 1.3.0 is installed: run /reload-plugins');
+  assert.equal(updateNotice('1.3.0', '1.2.0'), 'Plunger 1.3.0 is installed: run /reload-plugins');
 });
 
 test('needsResync: a session last run on a version before the marked release syncs once', () => {
-  // A session plunger has not seen before ran nothing older: no sync for that.
+  // A session Plunger has not seen before ran nothing older: no sync for that.
   assert.equal(needsResync(undefined, '1.2.0', '1.3.0', false), false);
   // A session from before versions were kept counts as RESYNC_UNKNOWN (1.1.0).
   assert.equal(needsResync(undefined, '1.2.0', '1.3.0', true), true);

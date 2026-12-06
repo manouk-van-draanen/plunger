@@ -2,14 +2,14 @@
 
 export const TOOL_NAME = 'tracker';
 
-export const TRACKER_RULES = `# plunger goal tracker
+export const TRACKER_RULES = `# Plunger goal tracker
 
-A tracker beside the chat shows the owner where the current goal stands. Keep it current with the
+A tracker beside the chat shows the user where the current goal stands. Keep it current with the
 tracker tool (mcp__plunger__tracker):
 
-- When the owner gives you a task with an end goal and this session has no goal yet, call
+- When the user gives you a task with an end goal and this session has no goal yet, call
   create_goal with: title; doneWhen (the end criteria); tracks (groups of your steps, each with
-  rows); yourSteps (actions only the owner can take).
+  rows); yourSteps (actions only the user can take).
 - If the work follows an existing plan (a milestone, epic, issue list, task list or numbered
   steps), mirror its own levels, named as the plan names them: the plan's groups (phases, epics,
   sections) become tracks and its items (tasks, issues, stories, numbered steps) become rows. An
@@ -19,24 +19,24 @@ tracker tool (mcp__plunger__tracker):
 - Keep tracks in the order the work happens, as the plan orders them: its first phase or task
   first and close-out last. Place a new track with add_track before, and fix the order with
   move_track.
-- If your brief or the owner names a plunger goal ID, call join_goal with it before anything else.
-- Whenever a step starts, finishes, gets blocked or waits on the owner, or a new step appears:
-  update_row or add_row. Keep "now" to one line: what is happening and what waits on the owner.
+- If your brief or the user names a Plunger goal ID, call join_goal with it before anything else.
+- Whenever a step starts, finishes, gets blocked or waits on the user, or a new step appears:
+  update_row or add_row. Keep "now" to one line: what is happening and what waits on the user.
 - When a step of your own task list works on a track row, start the step with that row's ID (for
   example "T2.3 Write the parser"): the row then starts and finishes with the step, with no
   tracker call.
 - When you start another session for part of this goal, end its brief with: This work belongs to
-  plunger goal <goal ID>. Call the tracker tool with join_goal "<goal ID>" first, then keep your
+  Plunger goal <goal ID>. Call the tracker tool with join_goal "<goal ID>" first, then keep your
   own rows current.
-- A row that needs the owner gets the status "waiting on you".
-- Done-when rows: give each one the owner's own words it came from as "source" (quoted exactly from
-  their messages). A row with no source shows as your proposal until the owner accepts it; when they
+- A row that needs the user gets the status "waiting on you".
+- Done-when rows: give each one the user's own words it came from as "source" (quoted exactly from
+  their messages). A row with no source shows as your proposal until the user accepts it; when they
   agree, update_row it with accepted: true.
 - Marking a Done-when row done needs "evidence": a short phrase naming the test or command that
-  passed, a PR link, or the owner's yes. Never tick one on belief.
-- A step the owner finishes by running a slash command (for example /plugin uninstall x): give that
-  exact command as "command"; plunger ticks the step when the owner runs it.
-- When every Done-when row is done, ask the owner whether to close the goal; on their yes, call
+  passed, a PR link, or the user's yes. Never tick one on belief.
+- A step the user finishes by running a slash command (for example /plugin uninstall x): give that
+  exact command as "command"; Plunger ticks the step when the user runs it.
+- When every Done-when row is done, ask the user whether to close the goal; on their yes, call
   close_goal.
 - Statuses: to do, doing, waiting on you, done.
 - Give the goal a short title, like a milestone name: two to four words, at most 30 characters
@@ -45,12 +45,12 @@ tracker tool (mcp__plunger__tracker):
   "now" to one short sentence, and a note to a short phrase (a link, a date, a count). Statuses are
   shown as colours, so never repeat the status in the text.
 - Update the tracker silently: do not mention tracker updates in your replies.
-- A message "plunger: sync the tracker" or "plunger: work on <row ID>" comes from plunger, not the
-  owner; its instructions ride along with it. Without them: bring the tracker up to date with this
-  session, or take that row up with the owner.`;
+- A message "Plunger: sync the tracker" or "Plunger: work on <row ID>" comes from Plunger, not the
+  user; its instructions ride along with it. Without them: bring the tracker up to date with this
+  session, or take that row up with the user.`;
 
-export const TOOL_DESCRIPTION = `Update the plunger goal tracker shown beside the chat. Send one or more small operations in "ops".
-Row IDs: D1.. (done when), Y1.. (your steps, for the owner), T1.1.. (rows of track T1). Statuses: to do, doing, waiting on you, done.
+export const TOOL_DESCRIPTION = `Update the Plunger goal tracker shown beside the chat. Send one or more small operations in "ops".
+Row IDs: D1.. (done when), Y1.. (your steps, for the user), T1.1.. (rows of track T1). Statuses: to do, doing, waiting on you, done.
 Operations:
 - create_goal {title, now?, doneWhen?: [{text, source?}], tracks?: [{title, rows?: [text]}], yourSteps?: [text | {text, command?}]}
 - join_goal {goal}: work on an existing goal by its ID
@@ -63,12 +63,12 @@ Operations:
 - move_row {id, before?}: place a track row (before = a row of the same track; none = last). Tracks list
   rows done, doing, to do until you place one; after that they keep your order
 - remove_row {id}
-- close_goal, reopen_goal: on the owner's word only
+- close_goal, reopen_goal: on the user's word only
 - show: the whole tracker, changing nothing
-Done-when rows: source = the owner's exact words (else the row is a proposal); done needs evidence.
-command = the exact slash command that finishes a row when the owner runs it.
+Done-when rows: source = the user's exact words (else the row is a proposal); done needs evidence.
+command = the exact slash command that finishes a row when the user runs it.
 The result lists created IDs, errors, the rows and lines the call changed, and one line with the goal's
-count and how many rows wait on the owner. create_goal, join_goal and show return the whole tracker.`;
+count and how many rows wait on the user. create_goal, join_goal and show return the whole tracker.`;
 
 export const TOOL_SCHEMA = {
   type: 'object',

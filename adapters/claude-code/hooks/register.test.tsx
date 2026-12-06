@@ -66,7 +66,7 @@ function engine(on: any, folders: string[] = [], section = '') {
 
 const start = ($: any) => $.session.start({ cwd: 'C:/Git/demo', surface: 'desktop', isInteractive: true })
 
-/** Switch plunger on for one kind of place only (the test session is sess-1 in C:/Git/demo). */
+/** Switch Plunger on for one kind of place only (the test session is sess-1 in C:/Git/demo). */
 function switchOn(store: Map<string, any>, kind: 'sessions' | 'folders' | 'sections' | 'all', values: string[] = []) {
   const none = { folders: [], sessions: [], sections: [] }
   const on = kind === 'all' ? none : { ...none, [kind]: values }
@@ -77,7 +77,7 @@ const CREATE = {
   op: 'create_goal',
   title: 'Ship the demo',
   now: 'Writing tests.',
-  doneWhen: ['Tests pass', 'Owner tried it'],
+  doneWhen: ['Tests pass', 'User tried it'],
   tracks: [{ title: 'Build', rows: ['Write tests', 'Write code'] }],
   yourSteps: ['Try the demo'],
 }
@@ -86,9 +86,9 @@ test('switches: on is everywhere, its word picks the view; plain off is off ever
   const store = engine(on)
   const sent: string[] = []
   on('prompt.submit', async (_: unknown, e: any) => {
-    // As in a session: the prompt shows only plunger's label; the instructions ride along as context.
+    // As in a session: the prompt shows only Plunger's label; the instructions ride along as context.
     const r: any = await $.classic.UserPromptSubmit({ hook_event_name: 'UserPromptSubmit', prompt: e.text } as any)
-    expect(e.text).toMatch(/^plunger: (sync the tracker|work on [A-Za-z0-9.]+)$/)
+    expect(e.text).toMatch(/^Plunger: (sync the tracker|work on [A-Za-z0-9.]+)$/)
     sent.push([e.text, ...(r?.additionalContext ?? [])].join(' | '))
     return { text: e.text }
   })
@@ -127,7 +127,7 @@ test('switches: on is everywhere, its word picks the view; plain off is off ever
   expect(await status()).toContain('switched on everywhere')
   expect((await $.command.run({ command: 'plunger', args: 'off section' } as any)).text).toContain('no sidebar section')
   await new Promise((done) => setTimeout(done, 20))
-  expect(sent.some((x) => x.includes('plunger sync'))).toBe(true)
+  expect(sent.some((x) => x.includes('Plunger: sync'))).toBe(true)
   // The sync also checks the layout against the rules, and rebuilds it when it does not follow them.
   expect(sent.some((x) => x.includes('check its layout against the tracker rules'))).toBe(true)
   expect(sent.some((x) => x.includes("tracks out of the plan's order"))).toBe(true)
@@ -281,7 +281,7 @@ test('a session with no goal is told the open goals of its section, to join one'
   goal('g-search', 'Search milestone', 'demo')
   goal('g-other', 'Other work', 'OTHER')
   goal('g-old', 'Closed work', 'Demo', 5)
-  // The session already did work, so opening plunger asks for a sync.
+  // The session already did work, so opening Plunger asks for a sync.
   ;(store as any).messages = [{ role: 'assistant', text: '', toolUses: [{ tool: 'Edit', input: {} }] }]
   const sent: string[] = []
   on('prompt.submit', async (_: unknown, e: any) => {
@@ -367,9 +367,9 @@ test('a sync is asked only when the tracker is behind: never for a reload or a t
   const store = engine(on, ['C:/Git/demo'])
   const sent: string[] = []
   on('prompt.submit', async (_: unknown, e: any) => {
-    // As in a session: the prompt shows only plunger's label; the instructions ride along as context.
+    // As in a session: the prompt shows only Plunger's label; the instructions ride along as context.
     const r: any = await $.classic.UserPromptSubmit({ hook_event_name: 'UserPromptSubmit', prompt: e.text } as any)
-    expect(e.text).toMatch(/^plunger: (sync the tracker|work on [A-Za-z0-9.]+)$/)
+    expect(e.text).toMatch(/^Plunger: (sync the tracker|work on [A-Za-z0-9.]+)$/)
     sent.push([e.text, ...(r?.additionalContext ?? [])].join(' | '))
     return { text: e.text }
   })
@@ -401,13 +401,13 @@ test('a sync is asked only when the tracker is behind: never for a reload or a t
   expect(sent.length).toBe(2)
 })
 
-test('a session that already has a goal is not synced when plunger opens', async ($, on) => {
+test('a session that already has a goal is not synced when Plunger opens', async ($, on) => {
   engine(on, ['C:/Git/demo'])
   const sent: string[] = []
   on('prompt.submit', async (_: unknown, e: any) => {
-    // As in a session: the prompt shows only plunger's label; the instructions ride along as context.
+    // As in a session: the prompt shows only Plunger's label; the instructions ride along as context.
     const r: any = await $.classic.UserPromptSubmit({ hook_event_name: 'UserPromptSubmit', prompt: e.text } as any)
-    expect(e.text).toMatch(/^plunger: (sync the tracker|work on [A-Za-z0-9.]+)$/)
+    expect(e.text).toMatch(/^Plunger: (sync the tracker|work on [A-Za-z0-9.]+)$/)
     sent.push([e.text, ...(r?.additionalContext ?? [])].join(' | '))
     return { text: e.text }
   })
@@ -420,7 +420,7 @@ test('a session that already has a goal is not synced when plunger opens', async
   expect(sent.length).toBe(0)
 })
 
-test('a session in a sidebar section that is switched on opens plunger', async ($, on) => {
+test('a session in a sidebar section that is switched on opens Plunger', async ($, on) => {
   // The app answers that this session is in the 🪠 PLUNGER section.
   const store = engine(on, [], '🪠 PLUNGER')
   store.set('switches', { value: { all: false, on: { folders: [], sessions: [], sections: ['🪠 PLUNGER'] }, off: { folders: [], sessions: [], sections: [] } }, version: 1 })
@@ -660,9 +660,9 @@ test('▶ on an open row asks the agent to work on it here, or hands a row of an
   switchOn(store, 'folders', ['C:/Git/demo'])
   const sent: string[] = []
   on('prompt.submit', async (_: unknown, e: any) => {
-    // As in a session: the prompt shows only plunger's label; the instructions ride along as context.
+    // As in a session: the prompt shows only Plunger's label; the instructions ride along as context.
     const r: any = await $.classic.UserPromptSubmit({ hook_event_name: 'UserPromptSubmit', prompt: e.text } as any)
-    expect(e.text).toMatch(/^plunger: (sync the tracker|work on [A-Za-z0-9.]+)$/)
+    expect(e.text).toMatch(/^Plunger: (sync the tracker|work on [A-Za-z0-9.]+)$/)
     sent.push([e.text, ...(r?.additionalContext ?? [])].join(' | '))
     return { text: e.text }
   })
@@ -718,24 +718,24 @@ test('the ✓ and ▶ on a row each have a tooltip', async ($, on) => {
   await ui.unmount()
 })
 
-test('a quote from the owner earlier in the session counts, even from before plunger loaded', async ($, on) => {
+test('a quote from the user earlier in the session counts, even from before Plunger loaded', async ($, on) => {
   const store = engine(on)
   switchOn(store, 'sessions', ['sess-1'])
   ;(store as any).messages = [
     { role: 'user', text: '<system-reminder>a hook said this</system-reminder>I want to install claude intent panel. help me.', toolUses: [] },
     { role: 'assistant', text: 'Sure, the plan is X.', toolUses: [] },
-    { role: 'user', text: '', toolUses: [], toolResults: [{ text: 'tool output the owner never wrote' }] },
+    { role: 'user', text: '', toolUses: [], toolResults: [{ text: 'tool output the user never wrote' }] },
   ]
   await start($)
   const out = JSON.stringify(await $.tool.call({ tool: 'mcp__plunger__tracker', ops: [{ op: 'create_goal', title: 'Trial', doneWhen: [
     { text: 'Installed', source: 'I want to install claude intent panel. help me.' },
     { text: 'Planned', source: 'the plan is X' },
-    { text: 'Tooling', source: 'tool output the owner never wrote' },
+    { text: 'Tooling', source: 'tool output the user never wrote' },
     { text: 'Hook', source: 'a hook said this' },
   ] }] } as any))
   const goal = store.get('goal:' + (store.get('session:sess-1')!.value as string))!.value as any
   expect(goal.doneWhen[0].source).toBe('I want to install claude intent panel. help me.')
-  // The agent's own words and tool output are not the owner's.
+  // The agent's own words and tool output are not the user's.
   expect(goal.doneWhen[1].proposed).toBe(true)
   expect(goal.doneWhen[2].proposed).toBe(true)
   expect(goal.doneWhen[3].proposed).toBe(true)
@@ -797,7 +797,7 @@ test('switched on for a session, the pane is titled with the session name', asyn
   await ui.unmount()
 })
 
-test("no prompt plunger sends is ever drawn in the chat, on any surface or view; other messages are", async ($, on) => {
+test("no prompt Plunger sends is ever drawn in the chat, on any surface or view; other messages are", async ($, on) => {
   engine(on)
   await start($)
   const plugin = { kind: 'plugin', name: 'plunger', asUser: false }
@@ -812,23 +812,23 @@ test("no prompt plunger sends is ever drawn in the chat, on any surface or view;
       const top = await row(text, origin, isExpanded)
       expect([surface, text, top.type, top.children.length]).toEqual([surface, text, 'Box', 0])
     }
-    // Every prompt from plunger, collapsed or in full (the ctrl+o view; the desktop reports every row expanded).
+    // Every prompt from Plunger, collapsed or in full (the ctrl+o view; the desktop reports every row expanded).
     for (const expanded of [false, true]) {
-      await hidden('plunger: sync the tracker', plugin, expanded)
-      await hidden('plunger: work on T1.2', plugin, expanded)
-      await hidden('The plunger plugin sent a message:\nplunger: sync the tracker', plugin, expanded)
-      await hidden('plunger sync: bring the plunger tracker up to date', plugin, expanded)
-      await hidden('anything else plunger sends', plugin, expanded)
+      await hidden('Plunger: sync the tracker', plugin, expanded)
+      await hidden('Plunger: work on T1.2', plugin, expanded)
+      await hidden('The Plunger plugin sent a message:\nplunger: sync the tracker', plugin, expanded)
+      await hidden('Plunger sync: bring the Plunger tracker up to date', plugin, expanded)
+      await hidden('anything else Plunger sends', plugin, expanded)
     }
     // A stored row with no origin is known by its label, or an older version's opening words.
-    await hidden('plunger: work on Y2', { kind: 'unclassified' })
-    await hidden('plunger sync: bring the plunger tracker up to date', { kind: 'unclassified' })
-    await hidden('plunger: the owner wants to work on T1 "x"', { kind: 'unclassified' })
-    // The owner's own words, and other plugins' prompts, are drawn as usual.
-    expect((await row('plunger: sync the tracker', { kind: 'composer' })).type).toBe('engine')
-    expect((await row('plunger sync: typed by the owner', { kind: 'composer' })).type).toBe('engine')
-    expect((await row('plunger: sync the tracker', { kind: 'plugin', name: 'other' })).type).toBe('engine')
-    expect((await row('plunger is great', { kind: 'unclassified' })).type).toBe('engine')
+    await hidden('Plunger: work on Y2', { kind: 'unclassified' })
+    await hidden('Plunger sync: bring the Plunger tracker up to date', { kind: 'unclassified' })
+    await hidden('Plunger: the user wants to work on T1 "x"', { kind: 'unclassified' })
+    // The user's own words, and other plugins' prompts, are drawn as usual.
+    expect((await row('Plunger: sync the tracker', { kind: 'composer' })).type).toBe('engine')
+    expect((await row('Plunger sync: typed by the user', { kind: 'composer' })).type).toBe('engine')
+    expect((await row('Plunger: sync the tracker', { kind: 'plugin', name: 'other' })).type).toBe('engine')
+    expect((await row('Plunger is great', { kind: 'unclassified' })).type).toBe('engine')
   }
 })
 
@@ -974,11 +974,11 @@ test('a pane running older code than another session ran says to reload; the new
     return all
   }
   expect((await texts()).some((t) => t.includes('/reload-plugins'))).toBe(false)
-  // Another session ran a newer plunger: this one says so, and does not lower the record.
+  // Another session ran a newer Plunger: this one says so, and does not lower the record.
   store.set('version:latest', { value: '99.0.0', version: 9 })
   await start($)
   expect(store.get('version:latest')?.value).toBe('99.0.0')
-  expect(await texts()).toContain('plunger 99.0.0 is installed: run /reload-plugins')
+  expect(await texts()).toContain('Plunger 99.0.0 is installed: run /reload-plugins')
 })
 
 test('after an update past the marked release, a session with a goal syncs once, even with no new work', async ($, on) => {
@@ -1000,7 +1000,7 @@ test('after an update past the marked release, a session with a goal syncs once,
   store.set('ran:sess-1', { value: '0.9.0', version: 9 })
   await start($)
   await new Promise((done) => setTimeout(done, 20))
-  expect(sent).toEqual(['plunger: sync the tracker'])
+  expect(sent).toEqual(['Plunger: sync the tracker'])
   expect(store.get('ran:sess-1')?.value).toBe(VERSION)
   await start($)
   await new Promise((done) => setTimeout(done, 20))

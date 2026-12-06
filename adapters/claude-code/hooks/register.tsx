@@ -1,4 +1,4 @@
-// plunger: a goal tracker beside the chat, kept current by the agent.
+// Plunger: a goal tracker beside the chat, kept current by the agent.
 // The logic lives in core/ (copied to ./lib by core/build.mjs) and is tested there.
 import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
@@ -19,13 +19,13 @@ const GOAL_TITLE = `Plunger (v${VERSION})`
 const REFRESH_MS = 5000
 
 const current = atom({ plugin: 'plunger', key: 'goal' } as const, null as Goal | null, { shape: 'goal-1' })
-// What the pane shows: the goals under the switch that turned plunger on here (this session's goal
+// What the pane shows: the goals under the switch that turned Plunger on here (this session's goal
 // alone for a session switch; every goal of the section, the folder or everywhere for the others).
 const view = atom({ plugin: 'plunger', key: 'view' } as const, { by: '', name: '', goals: [] } as View, { shape: 'view-5' })
 const isOn = atom({ plugin: 'plunger', key: 'on' } as const, false)
-// Sections the owner folded, as "<goal id>/<section key>". Everything else is expanded.
+// Sections the user folded, as "<goal id>/<section key>". Everything else is expanded.
 const folded = atom({ plugin: 'plunger', key: 'folded' } as const, [] as string[])
-// The pane's note when another session already runs a newer plunger: this one should reload.
+// The pane's note when another session already runs a newer Plunger: this one should reload.
 const newer = atom({ plugin: 'plunger', key: 'newer' } as const, '')
 
 const PROMPTS_KEPT = 300
@@ -42,26 +42,26 @@ let calls: { tool: string; input?: unknown }[] = []
 
 const norm = (p: string) => String(p || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
 
-// Sent to the session when the owner opens plunger, so the tracker catches up with what the
-// session already did. The session's own agent answers it: plunger itself never calls a model.
+// Sent to the session when the user opens Plunger, so the tracker catches up with what the
+// session already did. The session's own agent answers it: Plunger itself never calls a model.
 const SYNC_PROMPT =
-  'plunger sync: bring the plunger tracker up to date with this session now, using the tracker tool. ' +
+  'Plunger sync: bring the Plunger tracker up to date with this session now, using the tracker tool. ' +
   'If this session has no goal yet and has worked on a task, create the goal from what was done and what is left ' +
-  '(done rows need evidence; Done-when rows keep the words of the owner as source). If it has a goal, update its rows ' +
+  '(done rows need evidence; Done-when rows keep the words of the user as source). If it has a goal, update its rows ' +
   'and the Now line to the current state, and check its layout against the tracker rules: if it does not follow them ' +
   "(for example an existing plan whose levels are not mirrored, tracks out of the plan's order such as close-out above the work, " +
   'or a track holding one row that restates it), rebuild it so it ' +
   'does, keeping every row status. If there is nothing to track yet, change nothing. ' +
   'Then reply in one short line, and do no other work.'
 
-// What plunger asks the agent never shows in the chat. The prompt itself is a short label, and the
+// What Plunger asks the agent never shows in the chat. The prompt itself is a short label, and the
 // instructions ride along as context, which the app never draws; the label's row is hidden too
 // (see the UserMessage hook), so even where that hook does not run, only the label shows.
 const briefs = new Map<string, string>()
-const SYNC_LABEL = 'plunger: sync the tracker'
-const workLabel = (rowId: string) => `plunger: work on ${rowId}`
-const LABEL = /^plunger: (?:sync the tracker|work on [A-Za-z0-9.]+)$/
-/** The label a prompt carries, the app's frame line ("The plunger plugin sent a message:") left out. */
+const SYNC_LABEL = 'Plunger: sync the tracker'
+const workLabel = (rowId: string) => `Plunger: work on ${rowId}`
+const LABEL = /^plunger: (?:sync the tracker|work on [A-Za-z0-9.]+)$/i
+/** The label a prompt carries, the app's frame line ("The Plunger plugin sent a message:") left out. */
 function labelOf(text: string): string {
   const lines = String(text ?? '').split('\n').map((l) => l.trim()).filter(Boolean)
   const body = (/plugin sent a message:?$/.test(lines[0] ?? '') ? lines.slice(1) : lines).join(' ')
@@ -72,7 +72,7 @@ function askQuietly($: any, label: string, brief: string): Promise<unknown> {
   return $.prompt.submit({ text: label })
 }
 
-/** Follow the switches: when plunger turns on for this session, open it here (and sync a session with no goal once). */
+/** Follow the switches: when Plunger turns on for this session, open it here (and sync a session with no goal once). */
 async function checkSwitch($: any): Promise<void> {
   await noteVersion($)
   const enabled = await folderIsOn($)
@@ -110,7 +110,7 @@ async function maybeSync($: any): Promise<boolean> {
 }
 
 /**
- * Every session records the newest plunger any session has run ('version:latest'); one running
+ * Every session records the newest Plunger any session has run ('version:latest'); one running
  * older code than that shows a note to reload, so nobody stays on an old version unawares.
  */
 async function noteVersion($: any): Promise<void> {
@@ -120,14 +120,14 @@ async function noteVersion($: any): Promise<void> {
     const notice = updateNotice(latest, VERSION) ?? ''
     if ((await read($, newer)) !== notice) await update($, newer, () => notice)
   } catch {
-    // plunger must never disturb the session
+    // Plunger must never disturb the session
   }
 }
 
 /**
  * After an update past RESYNC_FROM, a session that has a goal and last ran an older version syncs
  * once, even with no new work, so its tracker follows the new rules. Records the version it runs.
- * Only while plunger is on here, so a session switched off syncs when it is switched on again.
+ * Only while Plunger is on here, so a session switched off syncs when it is switched on again.
  */
 async function upgradeSync($: any): Promise<boolean> {
   if (!(await read($, isOn))) return false
@@ -144,7 +144,7 @@ async function closePane($: any): Promise<void> {
     const open = ((await $.ui.panes()) as { id: string }[]).some((p) => p.id === GOAL_PANE)
     if (open) await $.ui.close({ id: GOAL_PANE })
   } catch {
-    // plunger must never disturb the session
+    // Plunger must never disturb the session
   }
 }
 
@@ -154,7 +154,7 @@ async function retitlePane($: any): Promise<void> {
     const pane = ((await $.ui.panes()) as { id: string; title: string }[]).find((p) => p.id === GOAL_PANE)
     if (pane && pane.title !== GOAL_TITLE) await $.ui.open({ id: GOAL_PANE, title: GOAL_TITLE })
   } catch {
-    // plunger must never disturb the session
+    // Plunger must never disturb the session
   }
 }
 
@@ -173,9 +173,9 @@ function syncNow($: any) {
 }
 
 /**
- * The owner's switches: plunger everywhere (all), and per folder, session or sidebar section switched
+ * The user's switches: Plunger everywhere (all), and per folder, session or sidebar section switched
  * on or off. The most specific switch that covers a session decides (session, then section, then
- * folder, then all); with none, plunger is off.
+ * folder, then all); with none, Plunger is off.
  */
 type Places = { folders: string[]; sessions: string[]; sections: string[] }
 type Switches = { all: boolean; on: Places; off: Places }
@@ -202,7 +202,7 @@ const covers = (folder: string, cwd: string) => cwd === norm(folder) || cwd.star
 /** The repository a worktree folder belongs to ('<repo>/.claude/worktrees/<name>/...' -> '<repo>'); other folders as they are. */
 const repoOf = (folder: string) => norm(folder).replace(/\/\.claude\/worktrees\/.*$/, '')
 
-/** Whether plunger is on here, and which switch decided it ('' when no switch covers this session). */
+/** Whether Plunger is on here, and which switch decided it ('' when no switch covers this session). */
 async function stateHere($: any): Promise<{ on: boolean; by: Scope | '' }> {
   const sw = await switchesOf($)
   const sid = await $.session.id()
@@ -221,7 +221,7 @@ async function stateHere($: any): Promise<{ on: boolean; by: Scope | '' }> {
 }
 
 /**
- * What this session's pane shows, once plunger is on here: the view the last `/plunger on` chose,
+ * What this session's pane shows, once Plunger is on here: the view the last `/plunger on` chose,
  * for every session (each sees its own session's, folder's or section's goals; everywhere: all).
  * A session in no sidebar section shows its folder's goals for the section view.
  */
@@ -290,7 +290,7 @@ async function sessionTitle($: any): Promise<string> {
   return info?.title ?? ''
 }
 
-/** Keep the owner's messages, so a Done-when row's quoted source can be checked against them. */
+/** Keep the user's messages, so a Done-when row's quoted source can be checked against them. */
 const flat = (s: string) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
 async function keepPrompt($: any, prompt: string): Promise<void> {
   const text = flat(prompt)
@@ -299,11 +299,11 @@ async function keepPrompt($: any, prompt: string): Promise<void> {
   await $.store.set('prompts', [...held, text].slice(-PROMPTS_KEPT))
 }
 /**
- * What the owner wrote in this session, from its whole transcript: user messages that hold no tool
+ * What the user wrote in this session, from its whole transcript: user messages that hold no tool
  * results, without the reminders and relayed text the app wraps in tags. The kept prompts only
- * cover what came while plunger was loaded; this covers what came before it (and a reload).
+ * cover what came while Plunger was loaded; this covers what came before it (and a reload).
  */
-async function ownerMessages($: any): Promise<string[]> {
+async function userMessages($: any): Promise<string[]> {
   try {
     const all = (await $.session.messages()) as { role: string; text?: string; toolResults?: unknown[] }[]
     if (!Array.isArray(all)) return []
@@ -318,8 +318,8 @@ async function ownerMessages($: any): Promise<string[]> {
   }
 }
 
-async function ownerWordsCheck($: any): Promise<(s: string) => boolean> {
-  const held = [...(((await $.store.get('prompts')) as string[] | undefined) ?? []), ...(await ownerMessages($))]
+async function userWordsCheck($: any): Promise<(s: string) => boolean> {
+  const held = [...(((await $.store.get('prompts')) as string[] | undefined) ?? []), ...(await userMessages($))]
   return (s: string) => {
     const want = flat(s)
     return want.length > 0 && held.some((p) => p.includes(want))
@@ -411,7 +411,7 @@ async function registerTool($: any): Promise<void> {
 async function runTracker($: any, ops: Op[]) {
   const session = await $.session.id()
   const ctx = {
-    now: Date.now(), session, folder: await $.session.cwd(), section: await sectionOf($), isOwnerWords: await ownerWordsCheck($),
+    now: Date.now(), session, folder: await $.session.cwd(), section: await sectionOf($), isUserWords: await userWordsCheck($),
   }
   const errors: string[] = []
   const created: string[] = []
@@ -470,11 +470,11 @@ async function runTracker($: any, ops: Op[]) {
 
 const NL = String.fromCharCode(10)
 
-/** Show a session beside this one in split view (the desktop app may ask the owner first). */
+/** Show a session beside this one in split view (the desktop app may ask the user first). */
 /**
- * ▶ on a row: ask this session's agent to take the row up with the owner. A row set by another
+ * ▶ on a row: ask this session's agent to take the row up with the user. A row set by another
  * session belongs with that session, which holds its context, so the agent hands it there. The
- * prompt waits until the agent is idle; plunger itself calls no model.
+ * prompt waits until the agent is idle; Plunger itself calls no model.
  */
 async function workOn($: any, goal: Goal, rowId: string): Promise<void> {
   const rows = [...goal.yourSteps, ...goal.doneWhen, ...goal.tracks.flatMap((t) => t.rows)]
@@ -488,17 +488,17 @@ async function workOn($: any, goal: Goal, rowId: string): Promise<void> {
 
 /** The prompt ▶ sends: the row, its goal, and where the work belongs. */
 function workPrompt(goal: Goal, r: Row, other: SeenSession | null): string {
-  const what = `plunger: the owner wants to work on ${r.id} "${r.text}" (goal "${goal.title}", ${goal.id}).`
+  const what = `Plunger: the user wants to work on ${r.id} "${r.text}" (goal "${goal.title}", ${goal.id}).`
   if (!other) return `${what} Guide them through it here: say where it stands and what the next step is, and keep its row current.`
   if (!other.local) {
-    return `${what} It was set by another session that plunger cannot name. Say so in one line, then guide the owner through it here: where it stands and what the next step is.`
+    return `${what} It was set by another session that Plunger cannot name. Say so in one line, then guide the user through it here: where it stands and what the next step is.`
   }
-  return `${what} It was set by the session "${other.title}" (${other.local}), which holds its context, so it is handled there: send that session the request with SendMessage (to "${other.local}"), asking it to guide the owner through ${r.id}, and tell the owner in one line where it went. Do not do the work here.`
+  return `${what} It was set by the session "${other.title}" (${other.local}), which holds its context, so it is handled there: send that session the request with SendMessage (to "${other.local}"), asking it to guide the user through ${r.id}, and tell the user in one line where it went. Do not do the work here.`
 }
 
-/** A change the owner makes from a pane (tick a step, accept a row, close a goal), on any goal. */
-async function ownerChange($: any, goalId: string, ops: Op[]): Promise<void> {
-  // No session: the owner's own change neither joins this session to the goal nor marks a row as the agent's.
+/** A change the user makes from a pane (tick a step, accept a row, close a goal), on any goal. */
+async function userChange($: any, goalId: string, ops: Op[]): Promise<void> {
+  // No session: the user's own change neither joins this session to the goal nor marks a row as the agent's.
   const apply = (g: Goal) => applyOps(g, ops, { now: Date.now() }).goal as Goal
   // Draw the change at once, then store it; the wider refresh runs in the background.
   const shown = (g: Goal) => (g.id === goalId ? apply(g) ?? g : g)
@@ -518,18 +518,18 @@ export const register: Register = (on) => {
     await $.command.register({ name: 'plunger', description: 'plunger goal tracker: on (every goal) or on folder|session|section (that view, everywhere), off (everywhere) or off folder|session|section, or status' })
     try {
       // Every tick also checks the switches, so a session switched on from elsewhere (its folder,
-      // its sidebar section, all) opens plunger without a reload.
+      // its sidebar section, all) opens Plunger without a reload.
       $.clock.every(REFRESH_MS, () =>
         void checkSwitch($)
           .then(() => refresh($))
           .catch(() => {}),
       )
       await checkSwitch($)
-      // A reload after an update keeps plunger on, so the open above asked nothing: check here.
+      // A reload after an update keeps Plunger on, so the open above asked nothing: check here.
       if (await upgradeSync($)) syncNow($)
       await refresh($)
     } catch {
-      // plunger must never disturb the session
+      // Plunger must never disturb the session
     }
     return next(e)
   })
@@ -567,7 +567,7 @@ export const register: Register = (on) => {
       await $.ui.open({ id: GOAL_PANE, title: GOAL_TITLE })
       await refresh($)
       const synced = await maybeSync($)
-      return { text: `plunger is on everywhere, showing ${SHOWS[scope]}. The goal tracker opens beside the chat${synced ? ' and syncs with this session' : '; it is up to date with this session'}.` }
+      return { text: `Plunger is on everywhere, showing ${SHOWS[scope]}. The goal tracker opens beside the chat${synced ? ' and syncs with this session' : '; it is up to date with this session'}.` }
     }
     if (verb === 'off') {
       // Off everywhere clears every switch; off for one place switches it off there, even under all.
@@ -576,7 +576,7 @@ export const register: Register = (on) => {
       await update($, isOn, () => now.on)
       if (!now.on) await closePane($)
       const tail = now.on ? ` It is still on here, switched on ${now.by === 'all' ? 'everywhere' : `for this ${now.by}`}.` : ''
-      return { text: `plunger is off ${scope === 'all' ? 'everywhere' : `for ${where}`}. Existing goals are kept.${tail}` }
+      return { text: `Plunger is off ${scope === 'all' ? 'everywhere' : `for ${where}`}. Existing goals are kept.${tail}` }
     }
     const goal = await loadGoal($)
     const now = await stateHere($)
@@ -589,14 +589,14 @@ export const register: Register = (on) => {
     const shows = now.on ? `, showing ${SHOWS[(await viewHere($)).by || 'all']}` : ''
     const state = now.on ? `on here (switched on ${by}${shows})` : now.by ? `off here (switched off ${by})` : 'off here'
     return {
-      text: `plunger is ${state}. ${goal ? `Goal ${goal.id}: ${goal.title}.` : 'No goal in this session.'}${now.on ? (synced ? ' The tracker syncs with this session.' : ' The tracker is up to date with this session.') : ''} Use /plunger on to show every goal, /plunger on folder|session|section to show each session's own folder's, session's or section's goals, and /plunger off (everywhere) or /plunger off folder|session|section.`,
+      text: `Plunger is ${state}. ${goal ? `Goal ${goal.id}: ${goal.title}.` : 'No goal in this session.'}${now.on ? (synced ? ' The tracker syncs with this session.' : ' The tracker is up to date with this session.') : ''} Use /plunger on to show every goal, /plunger on folder|session|section to show each session's own folder's, session's or section's goals, and /plunger off (everywhere) or /plunger off folder|session|section.`,
     }
   })
 
 
 
 
-  // Every slash command the owner runs, built-in ones included: a step that names it as what
+  // Every slash command the user runs, built-in ones included: a step that names it as what
   // finishes it is ticked, in any open goal. Plain text matching; no model.
   on('command.run', async ($, e, next) => {
     const result = await next(e)
@@ -627,11 +627,11 @@ export const register: Register = (on) => {
     return { ...composed, sections: [...composed.sections, { id: 'plunger-rules', text: TRACKER_RULES, scope: 'session' }] }
   })
 
-  // The tracker as it stands rides along with each message from the owner.
+  // The tracker as it stands rides along with each message from the user.
   on('classic.UserPromptSubmit', async ($, e, next) => {
     const result = await next(e)
     try {
-      // plunger's own prompt is a short label; its instructions ride along here, as context the
+      // Plunger's own prompt is a short label; its instructions ride along here, as context the
       // app never draws.
       const prompt = String((e as any).prompt ?? '')
       const label = labelOf(prompt)
@@ -716,17 +716,17 @@ export const register: Register = (on) => {
     return result
   })
 
-  // Every prompt plunger sends is for the agent, not the owner: its row is drawn as nothing on every
+  // Every prompt Plunger sends is for the agent, not the user: its row is drawn as nothing on every
   // surface and in every view, the full transcript view included. A row stored with no origin is
   // known by its label (or, from older versions, its opening words).
   on('ui.render', { component: 'UserMessage' }, ($, e, next) => {
     const p = e.props as { text?: string; origin?: { kind?: string; name?: string } }
     const lines = String(p.text ?? '').split('\n').map((l) => l.trim()).filter(Boolean)
-    // The app may put its frame ("The plunger plugin sent a message:") on the first line.
+    // The app may put its frame ("The Plunger plugin sent a message:") on the first line.
     const body = (/plugin sent a message:?$/.test(lines[0] ?? '') ? lines.slice(1) : lines).join(' ')
     const fromPlunger = p.origin?.kind === 'plugin' && p.origin?.name === 'plunger'
     const unstamped = !p.origin || p.origin.kind === 'unclassified'
-    const looksMine = LABEL.test(body) || /^plunger(?: sync:|: the owner wants to work on )/.test(body)
+    const looksMine = LABEL.test(body) || /^plunger(?: sync:|: the (?:owner|user) wants to work on )/i.test(body)
     if (!fromPlunger && !(unstamped && looksMine)) return next(e)
     const { Box } = $.ui.resolve(e)
     return <Box />
@@ -736,7 +736,7 @@ export const register: Register = (on) => {
     const ui = $.ui.resolve(e)
     const goal = await read($, current)
     const v = await read($, view)
-    const acts = (g: Goal): Acts => ({ change: (ops: Op[]) => ownerChange($, g.id, ops), work: (rowId: string) => workOn($, g, rowId) })
+    const acts = (g: Goal): Acts => ({ change: (ops: Op[]) => userChange($, g.id, ops), work: (rowId: string) => workOn($, g, rowId) })
     const notice = await read($, newer)
     const body = await paneBody()
     if (!notice) return body
@@ -759,7 +759,7 @@ export const register: Register = (on) => {
       ui,
       goal,
       await foldsOf($),
-      { change: (ops: Op[]) => ownerChange($, goal.id, ops), work: (rowId: string) => workOn($, goal, rowId) },
+      { change: (ops: Op[]) => userChange($, goal.id, ops), work: (rowId: string) => workOn($, goal, rowId) },
       v.name || titleOf(goal),
     )
     }
@@ -795,7 +795,7 @@ async function foldsOf($: any) {
   return {
     has: (k: string) => list.includes(k),
     toggle: (k: string) => update($, folded, (l) => (l.includes(k) ? l.filter((x) => x !== k) : [...l, k])),
-    /** Whether a list is open: the owner's last choice for it ("<key>" closed, "<key>#open" open), else its default. */
+    /** Whether a list is open: the user's last choice for it ("<key>" closed, "<key>#open" open), else its default. */
     isOpen: (k: string, byDefault: boolean) => (list.includes(k + '#open') ? true : list.includes(k) ? false : byDefault),
     setOpen: (k: string, open: boolean) =>
       update($, folded, (l) => [...l.filter((x) => !sameList(x, k)), open ? k + '#open' : k]),
@@ -821,7 +821,7 @@ function line(ui: any, key: string, children: any[]) {
 }
 
 
-// Completed rows are hidden until the owner asks for them; this key in the fold list shows them.
+// Completed rows are hidden until the user asks for them; this key in the fold list shows them.
 const SHOW_DONE = 'show-done'
 
 const doneIn = (rows: Row[]) => rows.filter((r) => r.status === 'done').length
@@ -909,7 +909,7 @@ function trackStatus(rows: Row[]): Status {
 }
 
 
-/** What the owner can do from the pane, and who works on the goal. */
+/** What the user can do from the pane, and who works on the goal. */
 type Acts = { change: (ops: Op[]) => Promise<void>; work: (rowId: string) => Promise<void> }
 
 /** A row's mark: one dot in the status colour, a tick once done; the same width for every status. */
@@ -964,7 +964,7 @@ function rowView(ui: any, r: Row, acts: Acts) {
     // At least the right column's width, so the counts stay aligned; it widens under the pointer for ▶ ✓.
     <ui.Box minWidth={RIGHT} flexShrink={0} flexDirection="row" justifyContent="flex-end">
       {/* Unkeyed, so its hover belongs to the row (the nearest keyed Box), not to itself. ▶ asks the agent
-          to take this row up with the owner; no gap, so only the ✓ button's own padding parts them. The ✓
+          to take this row up with the user; no gap, so only the ✓ button's own padding parts them. The ✓
           toggles: on an open row it marks it done, on a done row it sets it back to to do. */}
       <ui.Box display="none" hover={{ display: 'flex' }} flexDirection="row" alignItems="center">
         {done ? null : iconButton(ui, `work-${r.id}`, 'play', 'Work on this', 'Work on this with the agent', () => acts.work(r.id))}

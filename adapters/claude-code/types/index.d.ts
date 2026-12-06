@@ -18,9 +18,9 @@ export type Goal = {
   closedAt?: number
   counters: { D: number; Y: number; T: number }
 }
-/** What plunger knows of a session: its app ID, title and link. */
+/** What Plunger knows of a session: its app ID, title and link. */
 export type SeenSession = { local: string; title: string; link: string }
-/** What the pane shows: the switch that turned plunger on here, the place's name, and its goals. */
+/** What the pane shows: the switch that turned Plunger on here, the place's name, and its goals. */
 export type View = { by: '' | 'session' | 'section' | 'folder' | 'all'; name: string; goals: Goal[] }
 
 declare module 'claude-code' {

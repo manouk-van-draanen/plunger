@@ -19,8 +19,8 @@ export type Goal = {
   counters: { D: number; Y: number; T: number }
 }
 export type Op = { op: string; [key: string]: unknown }
-export type Ctx = { now: number; session?: string; folder?: string; section?: string; isOwnerWords?: (s: string) => boolean }
-export type TurnFacts = { didWork: boolean; touchedTracker: boolean; asksOwner: boolean }
+export type Ctx = { now: number; session?: string; folder?: string; section?: string; isUserWords?: (s: string) => boolean }
+export type TurnFacts = { didWork: boolean; touchedTracker: boolean; asksUser: boolean }
 
 export declare const STATUSES: Status[]
 export declare const STALE_TURNS: number
