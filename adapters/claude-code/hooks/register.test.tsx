@@ -938,6 +938,7 @@ test('every session in a section sees the same open goals, closed ones hidden; i
   const goal = (id: string, title: string, section: string, extra: any = {}) =>
     store.set('goal:' + id, { value: { id, title, section, folder: 'C:/Git/demo', updatedAt: 2, tracks: [], doneWhen: [], yourSteps: [], ...extra }, version: 1 })
   goal('g-open', 'Open work', 'Demo')
+  goal('g-more', 'More work', 'Demo')
   goal('g-shut', 'Finished work', 'Demo', { closedAt: 5 })
   goal('g-else', 'Other section', 'OTHER')
   // A child session with no goal of its own.
@@ -945,6 +946,7 @@ test('every session in a section sees the same open goals, closed ones hidden; i
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   const texts = (await ui.findAll({ type: 'Text' })).map((t: any) => t.text)
   expect(texts).toContain('Open work')
+  expect(texts).toContain('More work')
   expect(texts.some((t: string) => t.includes('Finished work'))).toBe(false)
   expect(texts).not.toContain('Other section')
   await ui.unmount()
