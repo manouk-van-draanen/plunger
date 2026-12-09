@@ -1,2 +1,2 @@
 // Written by core/build.mjs from .claude-plugin/plugin.json: do not edit.
-export const VERSION = "1.2.1";
+export const VERSION = "1.3.0";

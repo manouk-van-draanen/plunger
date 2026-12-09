@@ -88,7 +88,7 @@ Tell the agent to close the goal once the work is done.
 ## The pane
 
 - **Title.** The session, folder or section the pane shows, or Everywhere. The tab shows the
-  version, for example "Plunger (v1.2.1)".
+  version, for example "Plunger (v1.3.0)".
 - **Marks.** Rows use the marks of the app's own task list: a dotted ring for to do and waiting on
   you, a turning arc for doing, a filled disc with a tick for done.
 - **Order.** Tracks follow the order of the work, with close-out last. Inside a track, done rows

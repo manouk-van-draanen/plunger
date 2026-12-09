@@ -370,13 +370,11 @@ async function refresh($: any): Promise<void> {
   } else {
     name = 'Everywhere'
   }
-  // Every session of a section or folder sees the same goals: open ones, then closed ones (folded).
-  // Everywhere shows open goals only, as closed ones would pile up.
-  const recent = (a: Goal, b: Goal) => (b.closedAt || b.updatedAt || 0) - (a.closedAt || a.updatedAt || 0)
+  // Every session of a section or folder sees the same goals: the open ones. Closed goals are hidden.
+  const recent = (a: Goal, b: Goal) => (b.updatedAt || 0) - (a.updatedAt || 0)
   const goals = (await allGoals($)).filter((g) => g.id !== mine?.id && pick(g))
   const open = [...own.filter((g) => !g.closedAt), ...goals.filter((g) => !g.closedAt).sort(recent)]
-  const closed = here.by === 'all' ? own.filter((g) => g.closedAt) : [...own.filter((g) => g.closedAt), ...goals.filter((g) => g.closedAt)].sort(recent)
-  await update($, view, () => ({ by: here.by, name, goals: [...open, ...closed] }))
+  await update($, view, () => ({ by: here.by, name, goals: open }))
 }
 
 /**
@@ -748,7 +746,8 @@ export const register: Register = (on) => {
     )
     async function paneBody() {
     if (v.by && v.by !== 'session') return scopeView(ui, v, goal?.id ?? '', await foldsOf($), acts)
-    if (!goal) {
+    // A closed goal is hidden: the pane shows what is still open.
+    if (!goal || goal.closedAt) {
       return (
         <ui.Box flexDirection="column">
           <ui.Text dimColor>No goal yet. It appears here once the agent starts work on one.</ui.Text>
@@ -1225,8 +1224,8 @@ function scopeView(ui: any, v: View, mine: string, folds: Folds, acts: (g: Goal)
   // One goal here: drawn as a session's own goal is, with no goal title and no waves.
   if (v.goals.length === 1) return goalView(ui, v.goals[0], folds, acts(v.goals[0]), v.name)
   const all = routed(acts, v.goals)
-  // Closed goals are listed below, folded; their rows stay out of the shared lists and the count.
-  const live = v.goals.filter((g) => !g.closedAt)
+  // Closed goals never reach the view (see refresh), so every goal here is open.
+  const live = v.goals
   const steps = live.flatMap((g) => tag(g, g.yourSteps))
   // Done when of several goals: one list, each goal's rows under its title.
   const ends = live.flatMap((g) => tag(g, g.doneWhen).map((r) => ({ ...r, group: g.title })))
@@ -1234,7 +1233,7 @@ function scopeView(ui: any, v: View, mine: string, folds: Folds, acts: (g: Goal)
   const folding: [string, boolean][] = [
     ...(steps.length ? [['scope/your-steps', true] as [string, boolean]] : []),
     ...(ends.length ? [['scope/done-when', true] as [string, boolean]] : []),
-    ...v.goals.flatMap((g) => [[`${g.id}/goal`, g.id === mine && !g.closedAt] as [string, boolean], ...foldable(tracksOf(g))]),
+    ...v.goals.flatMap((g) => [[`${g.id}/goal`, g.id === mine] as [string, boolean], ...foldable(tracksOf(g))]),
   ]
   return (
     <ui.Box flexDirection="column" gap={1}>
@@ -1244,12 +1243,12 @@ function scopeView(ui: any, v: View, mine: string, folds: Folds, acts: (g: Goal)
       {wave(ui, 'top')}
       {v.goals.map((g, i) => {
         const key = `${g.id}/goal`
-        const open = folds.isOpen(key, g.id === mine && !g.closedAt)
+        const open = folds.isOpen(key, g.id === mine)
         return (
           <ui.Box key={`goal-${g.id}`} flexDirection="column" gap={1}>
             <ui.Box key={`head-${key}`} flexDirection="row" alignItems="center" gap={1} paddingRight={1}>
               <ui.Box flexDirection="row" flexGrow={1} flexShrink={1} minWidth={0}>
-                {sectionTitle(ui, `fold-${key}`, g.closedAt ? `${g.title} (closed)` : g.title, open, () => folds.setOpen(key, !open), true)}
+                {sectionTitle(ui, `fold-${key}`, g.title, open, () => folds.setOpen(key, !open), true)}
               </ui.Box>
               <ui.Box width={RIGHT} flexShrink={0} />
             </ui.Box>
