@@ -31,9 +31,9 @@ Each **goal** has one tracker, and every session working on that goal shares it.
   sat in when the agent created it.
 - **everywhere** (no word): every open goal, titled Everywhere.
 
-The folder and section views also list the place's closed goals last, folded and titled
-"(closed)". Their rows stay out of the shared lists and the count. Every session there, child
-sessions included, sees the same goals whatever its own goal is (2026-12-06).
+Closed goals are hidden in every view, a session's own closed goal included (2026-12-09).
+Every session of a folder or section, child sessions included, sees the same goals whatever its
+own goal is (2026-12-06).
 
 ### Layout with several goals
 

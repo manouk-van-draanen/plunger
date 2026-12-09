@@ -529,6 +529,18 @@ test('switched on for all: the pane shows every open goal', async ($, on) => {
   await ui.unmount()
 })
 
+test("a session's closed goal is hidden from its pane", async ($, on) => {
+  switchOn(engine(on), 'sessions', ['sess-1'])
+  await start($)
+  await $.tool.call({ tool: 'mcp__plunger__tracker', ops: [CREATE] } as any)
+  await $.tool.call({ tool: 'mcp__plunger__tracker', ops: [{ op: 'close_goal' }] } as any)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const texts = (await ui.findAll({ type: 'Text' })).map((t: any) => t.text)
+  expect(texts).toContain('No goal yet. It appears here once the agent starts work on one.')
+  expect(texts).not.toContain(CREATE.title)
+  await ui.unmount()
+})
+
 test('each status has its own mark: dashed ring, turning arc, ticked disc', async ($, on) => {
   switchOn(engine(on), 'sessions', ['sess-1'])
   await start($)
@@ -919,7 +931,7 @@ test('the turn-end check lets a turn pass when the goal is closed', async ($, on
   expect((r as any).block).toBeUndefined()
 })
 
-test('every session in a section sees the same goals, closed ones too (folded, last); its own goal does not decide', async ($, on) => {
+test('every session in a section sees the same open goals, closed ones hidden; its own goal does not decide', async ($, on) => {
   const store = engine(on, [], 'Demo')
   switchOn(store, 'all')
   store.set('view', { value: 'section', version: 1 })
@@ -933,10 +945,8 @@ test('every session in a section sees the same goals, closed ones too (folded, l
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   const texts = (await ui.findAll({ type: 'Text' })).map((t: any) => t.text)
   expect(texts).toContain('Open work')
-  expect(texts).toContain('Finished work (closed)')
+  expect(texts.some((t: string) => t.includes('Finished work'))).toBe(false)
   expect(texts).not.toContain('Other section')
-  // Open goals first, closed ones last.
-  expect(texts.indexOf('Open work')).toBeLessThan(texts.indexOf('Finished work (closed)'))
   await ui.unmount()
 })
 

@@ -2,7 +2,14 @@
 
 What changed in each version of Plunger. With auto-update on (see the README), new versions
 arrive by themselves; otherwise run `/plugin marketplace update plunger`, then `/reload-plugins`.
-The pane's tab shows the version you have, for example "Plunger (v1.2.1)".
+The pane's tab shows the version you have, for example "Plunger (v1.3.0)".
+
+## 1.3.0 (2026-12-09)
+
+### Changed
+
+- Closed goals are hidden in the pane, in every view. A session whose own goal is closed shows
+  "No goal yet".
 
 ## 1.2.1 (2026-12-06)
 
